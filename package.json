@@ -15,7 +15,10 @@
     "test:core": "cargo test -p envaulte-core",
     "smoke:core": "node scripts/smoke-wasm.cjs",
     "smoke:core:web": "node scripts/smoke-core-web.mjs",
-    "smoke:v3": "node scripts/smoke-v3.mjs"
+    "smoke:v3": "node scripts/smoke-v3.mjs",
+    "sync:dev": "wrangler dev --config server/wrangler.toml --ip 127.0.0.1 --port 8787",
+    "smoke:sync": "node scripts/smoke-sync.cjs",
+    "smoke:sync:web": "node scripts/smoke-sync-web.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -36,6 +39,7 @@
     "vite": "^5.4.2",
     "vite-plugin-top-level-await": "^1.6.0",
     "vite-plugin-wasm": "^3.6.0",
-    "vitest": "^2.1.9"
+    "vitest": "^2.1.9",
+    "wrangler": "^4.105.0"
   }
 }

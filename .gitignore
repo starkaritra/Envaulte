@@ -12,6 +12,10 @@ Cargo.lock.orig
 core-wasm/pkg
 core-wasm/pkg-node
 
+# Wrangler local dev state
+.wrangler
+server/.wrangler
+
 # TypeScript incremental build cache
 *.tsbuildinfo
 

@@ -341,3 +341,32 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   release wasm-opt build will shrink it (future). `listProfiles` sorts in JS (createdAt not indexed).
 - Links: core/src/keys.rs, core-wasm/src/lib.rs, src/lib/vaultStore.ts, src/hooks/useVault.ts,
   src/App.tsx, src/components/AuthScreen.tsx, scripts/smoke-v3.mjs
+
+## [EV-018] Cloudflare zero-knowledge sync relay + client (v3 slice 4)
+- Date: 2026-07-05
+- Status: accepted
+- Context: Make the same profiles appear on multiple devices via a $0 backend that never sees
+  plaintext (EV-009/EV-010/EV-011).
+- Decision:
+  - `server/` Cloudflare Worker + D1. Auth = Ed25519 signed challenge (account IS the public key;
+    no email/password): POST /v1/challenge -> nonce; POST /v1/auth (verify signature via Web Crypto
+    Ed25519) -> bearer token. Stores per account: wrapped profile DEKs and opaque encrypted change
+    blobs keyed by (pubkey, profileId, sha256(blob)); pull is cursor-based on an autoincrement seq.
+    Schema bootstrapped in-code (CREATE TABLE IF NOT EXISTS); permissive CORS (server holds only
+    ciphertext). Local dev via `wrangler dev` + local D1.
+  - Core/WASM: `RootKeys::sign` + `Vault.signChallenge` for challenge signing.
+  - `src/lib/sync.ts` SyncClient (authenticate/register/push/pull); `vaultStore` gains syncUrl +
+    per-profile pull cursors; `useVault.syncNow` pushes all local blobs, pulls new ones, applies +
+    persists them, and adopts profiles created on other devices (auto-selecting one on a fresh
+    device). Sync UI = a button + server-URL dialog. CSP `connect-src` widened to allow the sync
+    origin.
+  - Fixed: recovery panel is now enabled on a fresh device (status "empty") so a new device can be
+    onboarded from the phrase, not only reset an existing local vault.
+- Rationale: Encrypted-op-log sync over a dumb relay keeps the server zero-knowledge while giving
+  seamless multi-device.
+- Consequences: Verified — Node protocol smoke (`smoke:sync`: push/pull/decrypt/auth, idempotency,
+  forged+missing-token rejection) and full cross-device browser E2E (`smoke:sync:web`: A creates +
+  syncs up, B recovers via phrase + syncs down + sees the item). 19 core tests + build green.
+  Sync is manual ("Sync now") for now; background/auto-sync + QR pairing are future.
+- Links: server/src/index.ts, server/wrangler.toml, src/lib/sync.ts, src/hooks/useVault.ts,
+  scripts/smoke-sync.cjs, scripts/smoke-sync-web.mjs, index.html (CSP)

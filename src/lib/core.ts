@@ -82,6 +82,11 @@ export class Core {
     return this.vault.accountPublicKeyHex();
   }
 
+  /** Sign a server-issued challenge (base64) to authenticate to the sync backend. */
+  signChallenge(nonceB64: string): string {
+    return this.vault.signChallenge(nonceB64);
+  }
+
   createProfile(profileId: string, name: string): CreateProfileResult {
     return JSON.parse(this.vault.createProfile(profileId, name)) as CreateProfileResult;
   }

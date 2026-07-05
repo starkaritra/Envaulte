@@ -4,7 +4,7 @@
 
 import Dexie, { type Table } from "dexie";
 
-export type SettingRow = { id: "config" | "local"; value: string };
+export type SettingRow = { id: "config" | "local" | "syncUrl" | "syncCursors"; value: string };
 export type ProfileRow = {
   id: string;
   name: string;
@@ -89,4 +89,25 @@ export async function destroyAll(): Promise<void> {
     await vdb.profiles.clear();
     await vdb.changes.clear();
   });
+}
+
+// --- Sync settings + cursors ---
+
+export async function getSyncUrl(): Promise<string> {
+  return (await vdb.settings.get("syncUrl"))?.value ?? "";
+}
+
+export async function setSyncUrl(url: string): Promise<void> {
+  await vdb.settings.put({ id: "syncUrl", value: url });
+}
+
+export async function getSyncCursors(): Promise<Record<string, number>> {
+  const row = await vdb.settings.get("syncCursors");
+  return row ? (JSON.parse(row.value) as Record<string, number>) : {};
+}
+
+export async function setSyncCursor(profileId: string, cursor: number): Promise<void> {
+  const cursors = await getSyncCursors();
+  cursors[profileId] = cursor;
+  await vdb.settings.put({ id: "syncCursors", value: JSON.stringify(cursors) });
 }

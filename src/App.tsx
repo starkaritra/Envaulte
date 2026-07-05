@@ -36,6 +36,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import AddCircleIcon from "@mui/icons-material/AddCircle";
 import EditIcon from "@mui/icons-material/Edit";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import SyncIcon from "@mui/icons-material/Sync";
 import KeyOutlinedIcon from "@mui/icons-material/KeyOutlined";
 import AccountBalanceOutlinedIcon from "@mui/icons-material/AccountBalanceOutlined";
 import PeopleOutlineIcon from "@mui/icons-material/PeopleAltOutlined";
@@ -77,6 +78,8 @@ function App() {
   });
   const [newProfileOpen, setNewProfileOpen] = useState(false);
   const [newProfileName, setNewProfileName] = useState("");
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [urlDraft, setUrlDraft] = useState("");
 
   // Clear the in-memory keys after 5 minutes of inactivity.
   useAutoLock(v.status === "unlocked", v.lock);
@@ -222,6 +225,16 @@ function App() {
               }}
               sx={{ minWidth: { xs: 140, md: 220 } }}
             />
+            <Button
+              startIcon={<SyncIcon />}
+              variant="outlined"
+              onClick={() => {
+                setUrlDraft(v.syncUrl);
+                setSyncOpen(true);
+              }}
+            >
+              Sync
+            </Button>
             <Button startIcon={<LogoutIcon />} variant="outlined" onClick={v.lock}>
               Lock
             </Button>
@@ -416,6 +429,41 @@ function App() {
       ) : null}
 
       <RecoveryPhraseDialog phrase={v.recoveryPhrase} onClose={v.clearRecoveryPhrase} />
+
+      <Dialog open={syncOpen} onClose={() => setSyncOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>End-to-end encrypted sync</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            <Typography color="text.secondary">
+              Enter your sync server URL. Only encrypted data leaves this device; the server never
+              sees your master password, keys, or plaintext.
+            </Typography>
+            {v.error ? (
+              <Alert severity={v.error === "Synced." ? "success" : "error"}>{v.error}</Alert>
+            ) : null}
+            <TextField
+              label="Sync server URL"
+              placeholder="http://127.0.0.1:8787"
+              value={urlDraft}
+              onChange={(event) => setUrlDraft(event.target.value)}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setSyncOpen(false)}>Close</Button>
+          <Button onClick={async () => v.configureSync(urlDraft)}>Save URL</Button>
+          <Button
+            variant="contained"
+            disabled={v.syncing || !urlDraft.trim()}
+            onClick={async () => {
+              await v.configureSync(urlDraft);
+              await v.syncNow();
+            }}
+          >
+            {v.syncing ? "Syncing..." : "Sync now"}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={newProfileOpen} onClose={() => setNewProfileOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>New profile</DialogTitle>

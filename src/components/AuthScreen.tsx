@@ -171,7 +171,6 @@ export function AuthScreen({
                     required
                     multiline
                     minRows={2}
-                    disabled={!hasVault}
                   />
                   <TextField
                     label="New master password"
@@ -180,15 +179,9 @@ export function AuthScreen({
                     onChange={(event) => setNextPassword(event.target.value)}
                     required
                     slotProps={{ htmlInput: { minLength: 8 } }}
-                    disabled={!hasVault}
                   />
-                  <Button
-                    type="submit"
-                    size="large"
-                    variant="outlined"
-                    disabled={!hasVault || busy !== null}
-                  >
-                    {busy === "recover" ? "Resetting..." : "Reset password"}
+                  <Button type="submit" size="large" variant="outlined" disabled={busy !== null}>
+                    {busy === "recover" ? "Restoring..." : hasVault ? "Reset password" : "Restore on this device"}
                   </Button>
                 </Stack>
               </Box>

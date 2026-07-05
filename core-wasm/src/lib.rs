@@ -80,6 +80,15 @@ impl Vault {
         serde_json::to_string(&wrapped).map_err(err)
     }
 
+    /// Sign a server-issued challenge (base64) with the account key, proving
+    /// account ownership to the zero-knowledge backend without revealing anything.
+    #[wasm_bindgen(js_name = signChallenge)]
+    pub fn sign_challenge(&self, nonce_b64: &str) -> Result<String, JsError> {
+        let nonce = b64_decode(nonce_b64)?;
+        let signature = self.roots.sign(&nonce);
+        Ok(b64_encode(&signature))
+    }
+
     /// Hex-encoded account public key — the only identity the server ever sees.
     #[wasm_bindgen(js_name = accountPublicKeyHex)]
     pub fn account_public_key_hex(&self) -> String {

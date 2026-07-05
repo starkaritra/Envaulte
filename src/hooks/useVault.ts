@@ -13,12 +13,17 @@ import {
   getChanges,
   getConfig,
   getLocalWrapped,
+  getSyncCursors,
+  getSyncUrl,
   hasVault,
   listProfiles,
   saveConfig,
   saveLocalWrapped,
   saveProfile,
+  setSyncCursor,
+  setSyncUrl as persistSyncUrl,
 } from "../lib/vaultStore";
+import { SyncClient } from "../lib/sync";
 
 export type VaultStatus = "loading" | "empty" | "locked" | "unlocked";
 
@@ -32,10 +37,13 @@ export function useVault() {
   const [snapshot, setSnapshot] = useState<ProfileDoc | null>(null);
   const [recoveryPhrase, setRecoveryPhrase] = useState<string | null>(null);
   const [error, setError] = useState<string>("");
+  const [syncUrl, setSyncUrl] = useState<string>("");
+  const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     void (async () => {
       setStatus((await hasVault()) ? "locked" : "empty");
+      setSyncUrl(await getSyncUrl());
     })();
   }, []);
 
@@ -244,6 +252,85 @@ export function useVault() {
     setStatus("empty");
   }, [lock]);
 
+  const configureSync = useCallback(async (url: string) => {
+    await persistSyncUrl(url.trim());
+    setSyncUrl(url.trim());
+  }, []);
+
+  /** Push all local changes and pull remote ones for every profile, adopting
+   *  profiles created on other devices. Server sees only ciphertext. */
+  const syncNow = useCallback(async () => {
+    if (!core) return;
+    const url = await getSyncUrl();
+    if (!url) {
+      setError("Set a sync server URL first.");
+      return;
+    }
+    setSyncing(true);
+    setError("");
+    try {
+      const client = new SyncClient(url);
+      await client.authenticate(core);
+
+      const localRows = await listProfiles();
+      const localIds = new Set(localRows.map((r) => r.id));
+      const cursors = await getSyncCursors();
+
+      // Push local + pull remote for each known profile.
+      for (const row of localRows) {
+        await client.registerProfile(row.id, row.wrappedDek);
+        const localBlobs = await getChanges(row.id);
+        await client.pushChanges(row.id, localBlobs);
+
+        const { cursor, changes } = await client.pullChanges(row.id, cursors[row.id] ?? 0);
+        const known = new Set(localBlobs);
+        for (const change of changes) {
+          if (!known.has(change.blob)) {
+            core.applyChange(row.id, change.blob);
+            await appendChange(row.id, change.blob);
+          }
+        }
+        await setSyncCursor(row.id, cursor);
+      }
+
+      // Adopt profiles created on other devices.
+      let adopted = false;
+      for (const remote of await client.listProfiles()) {
+        if (localIds.has(remote.profileId)) continue;
+        const { cursor, changes } = await client.pullChanges(remote.profileId, 0);
+        const blobs = changes.map((c) => c.blob);
+        core.openProfile(JSON.parse(remote.wrappedDek), blobs);
+        const snap = core.snapshot(remote.profileId);
+        await saveProfile({
+          id: remote.profileId,
+          name: snap.name || "Synced profile",
+          wrappedDek: remote.wrappedDek,
+          createdAt: new Date().toISOString(),
+        });
+        for (const blob of blobs) await appendChange(remote.profileId, blob);
+        await setSyncCursor(remote.profileId, cursor);
+        adopted = true;
+      }
+      if (adopted) {
+        setProfiles((await listProfiles()).map((r) => ({ id: r.id, name: r.name })));
+      }
+
+      // If this device had no active profile (e.g. fresh device that just
+      // adopted profiles), select the first one so the UI shows content.
+      const finalRows = await listProfiles();
+      const active = activeProfileId || finalRows[0]?.id || "";
+      if (active) {
+        setActiveProfileId(active);
+        refreshSnapshot(core, active);
+      }
+      setError("Synced.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Sync failed.");
+    } finally {
+      setSyncing(false);
+    }
+  }, [core, activeProfileId, refreshSnapshot]);
+
   const groups = useMemo(
     () =>
       snapshot
@@ -268,6 +355,10 @@ export function useVault() {
     items,
     recoveryPhrase,
     clearRecoveryPhrase: () => setRecoveryPhrase(null),
+    syncUrl,
+    syncing,
+    configureSync,
+    syncNow,
     createVault,
     unlock,
     recover,

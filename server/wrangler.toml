@@ -1,0 +1,12 @@
+name = "envaulte-sync"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+# Zero-knowledge blob relay. The D1 database only ever stores opaque ciphertext
+# (encrypted CRDT change blobs + wrapped DEKs) keyed by account public key.
+[[d1_databases]]
+binding = "DB"
+database_name = "envaulte"
+# Placeholder id for local dev; replace with the real id from `wrangler d1 create`
+# before deploying.
+database_id = "00000000-0000-0000-0000-000000000000"

@@ -58,6 +58,13 @@ impl RootKeys {
     pub fn rmk(&self) -> &[u8; KEY_LEN] {
         &self.rmk
     }
+
+    /// Sign a message with the account key (Ed25519). Used to prove account
+    /// ownership to the sync backend by signing a server-issued challenge.
+    pub fn sign(&self, message: &[u8]) -> [u8; 64] {
+        use ed25519_dalek::Signer;
+        self.account_signing_key().sign(message).to_bytes()
+    }
 }
 
 /// Generate a fresh 24-word recovery phrase.
