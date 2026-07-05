@@ -1,10 +1,13 @@
 import Dexie, { type Table } from "dexie";
-import type { DbBankRecord, DbCredentialRecord, DbSetting } from "../types";
+import type { DbGroupRecord, DbItemRecord, DbSetting } from "../types";
 
-class BankVaultDatabase extends Dexie {
+// Physical table names are intentionally preserved from v1 (`banks`,
+// `credentials`) and the database name is unchanged so existing vaults open
+// with no data loss. The records they hold are now generalized groups/items.
+class EnvaulteDatabase extends Dexie {
   settings!: Table<DbSetting, string>;
-  banks!: Table<DbBankRecord, string>;
-  credentials!: Table<DbCredentialRecord, string>;
+  groups!: Table<DbGroupRecord, string>;
+  items!: Table<DbItemRecord, string>;
 
   constructor() {
     super("bank-vault-db");
@@ -14,7 +17,11 @@ class BankVaultDatabase extends Dexie {
       banks: "id, updatedAt",
       credentials: "id, bankId, updatedAt",
     });
+
+    // Map friendly property names onto the original physical table names.
+    this.groups = this.table("banks");
+    this.items = this.table("credentials");
   }
 }
 
-export const db = new BankVaultDatabase();
+export const db = new EnvaulteDatabase();

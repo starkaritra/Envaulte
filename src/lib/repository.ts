@@ -1,29 +1,39 @@
 import { db } from "./db";
 import {
   decryptWithVaultKey,
+  encryptWithVaultKey,
   generateRecoveryKey,
   generateVaultKey,
+  needsRewrap,
   recoveryKeyHint,
   unwrapSecret,
   wrapSecret,
-  encryptWithVaultKey,
 } from "./crypto";
+import {
+  isLegacyBank,
+  isLegacyCredential,
+  migrateBank,
+  migrateCredential,
+} from "./migrate";
 import type {
-  Bank,
-  Credential,
-  DbBankRecord,
-  DbCredentialRecord,
+  DbGroupRecord,
+  DbItemRecord,
   DbSetting,
   EncryptedPacket,
   UnlockResult,
   VaultConfig,
+  VaultGroup,
+  VaultItem,
   VaultPayload,
 } from "../types";
 
-const DEFAULT_PAYLOAD: VaultPayload = {
-  banks: [],
-  credentials: [],
-};
+const DEFAULT_PAYLOAD: VaultPayload = { groups: [], items: [] };
+const CURRENT_CONTENT_VERSION = 3;
+
+// AAD binds each ciphertext to its logical record identity so blobs cannot be
+// swapped or relocated in the DB without failing authentication.
+const groupAad = (id: string) => `group:${id}`;
+const itemAad = (id: string) => `item:${id}`;
 
 export async function vaultExists(): Promise<boolean> {
   const config = await db.settings.get("config");
@@ -40,20 +50,21 @@ export async function createVault(masterPassword: string): Promise<{
   const now = new Date().toISOString();
 
   const config: VaultConfig = {
-    version: 2,
+    version: CURRENT_CONTENT_VERSION,
     createdAt: now,
     updatedAt: now,
     recoveryKeyHint: recoveryKeyHint(recoveryKey),
     storageEngine: "indexeddb",
+    kdfAlg: "Argon2id",
   };
 
   const masterPacket = await wrapSecret(masterPassword, vaultKey);
   const recoveryPacket = await wrapSecret(recoveryKey, vaultKey);
 
-  await db.transaction("rw", db.settings, db.banks, db.credentials, async () => {
+  await db.transaction("rw", db.settings, db.groups, db.items, async () => {
     await db.settings.clear();
-    await db.banks.clear();
-    await db.credentials.clear();
+    await db.groups.clear();
+    await db.items.clear();
 
     await db.settings.bulkPut([
       { id: "config", value: config },
@@ -64,10 +75,7 @@ export async function createVault(masterPassword: string): Promise<{
 
   return {
     recoveryKey,
-    result: {
-      session: { masterPassword, vaultKey },
-      payload: DEFAULT_PAYLOAD,
-    },
+    result: { session: { vaultKey }, payload: DEFAULT_PAYLOAD },
   };
 }
 
@@ -77,15 +85,18 @@ export async function unlockVault(masterPassword: string): Promise<UnlockResult>
     throw new Error("Vault has not been initialized.");
   }
 
-  const vaultKey = await unwrapSecret(
-    masterPassword,
-    masterKeyRecord.value as EncryptedPacket
-  );
+  const masterPacket = masterKeyRecord.value as EncryptedPacket;
+  const vaultKey = await unwrapSecret(masterPassword, masterPacket);
 
-  return {
-    session: { masterPassword, vaultKey },
-    payload: await loadPayload(vaultKey),
-  };
+  // Opportunistically upgrade the master-key wrapping to the strongest KDF.
+  if (needsRewrap(masterPacket)) {
+    const upgraded = await wrapSecret(masterPassword, vaultKey);
+    await db.settings.put({ id: "master-key", value: upgraded });
+    await patchConfig({ kdfAlg: "Argon2id" });
+  }
+
+  const payload = await loadPayload(vaultKey);
+  return { session: { vaultKey }, payload };
 }
 
 export async function resetMasterPassword(
@@ -99,8 +110,8 @@ export async function resetMasterPassword(
 
   const vaultKey = await unwrapSecret(recoveryKey, recoveryRecord.value as EncryptedPacket);
   const masterPacket = await wrapSecret(nextMasterPassword, vaultKey);
-
   await db.settings.put({ id: "master-key", value: masterPacket });
+  await patchConfig({ kdfAlg: "Argon2id" });
 }
 
 export async function getVaultConfig(): Promise<VaultConfig | null> {
@@ -108,81 +119,121 @@ export async function getVaultConfig(): Promise<VaultConfig | null> {
   return (config?.value as VaultConfig | undefined) ?? null;
 }
 
-export async function saveBank(vaultKey: string, bank: Bank): Promise<void> {
-  const payload = await encryptWithVaultKey(vaultKey, bank);
-  await db.banks.put({ id: bank.id, payload, updatedAt: bank.updatedAt });
+export async function saveGroup(vaultKey: string, group: VaultGroup): Promise<void> {
+  const payload = await encryptWithVaultKey(vaultKey, group, groupAad(group.id));
+  await db.groups.put({ id: group.id, payload, updatedAt: group.updatedAt });
   await touchConfig();
 }
 
-export async function saveCredential(vaultKey: string, credential: Credential): Promise<void> {
-  const payload = await encryptWithVaultKey(vaultKey, credential);
-  await db.credentials.put({
-    id: credential.id,
-    bankId: credential.bankId,
+export async function saveItem(vaultKey: string, item: VaultItem): Promise<void> {
+  const payload = await encryptWithVaultKey(vaultKey, item, itemAad(item.id));
+  await db.items.put({
+    id: item.id,
+    bankId: item.groupId,
     payload,
-    updatedAt: credential.updatedAt,
+    updatedAt: item.updatedAt,
   });
   await touchConfig();
 }
 
-export async function deleteBank(bankId: string): Promise<void> {
-  await db.transaction("rw", db.banks, db.credentials, async () => {
-    await db.banks.delete(bankId);
-    const credentialIds = await db.credentials
-      .where("bankId")
-      .equals(bankId)
-      .primaryKeys();
-    await db.credentials.bulkDelete(credentialIds);
+export async function deleteGroup(groupId: string): Promise<void> {
+  await db.transaction("rw", db.groups, db.items, async () => {
+    await db.groups.delete(groupId);
+    const itemIds = await db.items.where("bankId").equals(groupId).primaryKeys();
+    await db.items.bulkDelete(itemIds);
   });
   await touchConfig();
 }
 
-export async function deleteCredential(credentialId: string): Promise<void> {
-  await db.credentials.delete(credentialId);
+export async function deleteItem(itemId: string): Promise<void> {
+  await db.items.delete(itemId);
   await touchConfig();
 }
 
 export async function destroyVault(): Promise<void> {
-  await db.transaction("rw", db.settings, db.banks, db.credentials, async () => {
+  await db.transaction("rw", db.settings, db.groups, db.items, async () => {
     await db.settings.clear();
-    await db.banks.clear();
-    await db.credentials.clear();
+    await db.groups.clear();
+    await db.items.clear();
   });
 }
 
 async function loadPayload(vaultKey: string): Promise<VaultPayload> {
-  const [bankRows, credentialRows] = await Promise.all([db.banks.toArray(), db.credentials.toArray()]);
+  const [groupRows, itemRows] = await Promise.all([
+    db.groups.toArray(),
+    db.items.toArray(),
+  ]);
 
-  const banks = await Promise.all(bankRows.map((row) => decryptBankRow(vaultKey, row)));
-  const credentials = await Promise.all(
-    credentialRows.map((row) => decryptCredentialRow(vaultKey, row))
-  );
+  const groups = await Promise.all(groupRows.map((row) => decryptGroupRow(vaultKey, row)));
+  const items = await Promise.all(itemRows.map((row) => decryptItemRow(vaultKey, row)));
+
+  // If any record was migrated from a legacy shape, persist the upgrade so the
+  // conversion happens exactly once, then bump the content version.
+  const migrated =
+    groups.some((g) => g.migrated) || items.some((i) => i.migrated);
+  if (migrated) {
+    await persistMigration(
+      vaultKey,
+      groups.filter((g) => g.migrated).map((g) => g.value),
+      items.filter((i) => i.migrated).map((i) => i.value)
+    );
+    await patchConfig({ version: CURRENT_CONTENT_VERSION });
+  }
 
   return {
-    banks: banks.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)),
-    credentials: credentials.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)),
+    groups: groups
+      .map((g) => g.value)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    items: items
+      .map((i) => i.value)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
   };
 }
 
-async function decryptBankRow(vaultKey: string, row: DbBankRecord): Promise<Bank> {
-  return decryptWithVaultKey<Bank>(vaultKey, row.payload);
+async function decryptGroupRow(
+  vaultKey: string,
+  row: DbGroupRecord
+): Promise<{ value: VaultGroup; migrated: boolean }> {
+  const raw = await decryptWithVaultKey<unknown>(vaultKey, row.payload, groupAad(row.id));
+  if (isLegacyBank(raw)) {
+    return { value: migrateBank(raw), migrated: true };
+  }
+  return { value: raw as VaultGroup, migrated: false };
 }
 
-async function decryptCredentialRow(vaultKey: string, row: DbCredentialRecord): Promise<Credential> {
-  return decryptWithVaultKey<Credential>(vaultKey, row.payload);
+async function decryptItemRow(
+  vaultKey: string,
+  row: DbItemRecord
+): Promise<{ value: VaultItem; migrated: boolean }> {
+  const raw = await decryptWithVaultKey<unknown>(vaultKey, row.payload, itemAad(row.id));
+  if (isLegacyCredential(raw)) {
+    return { value: migrateCredential(raw), migrated: true };
+  }
+  return { value: raw as VaultItem, migrated: false };
 }
 
-async function touchConfig(): Promise<void> {
+async function persistMigration(
+  vaultKey: string,
+  groups: VaultGroup[],
+  items: VaultItem[]
+): Promise<void> {
+  await Promise.all([
+    ...groups.map((group) => saveGroup(vaultKey, group)),
+    ...items.map((item) => saveItem(vaultKey, item)),
+  ]);
+}
+
+async function patchConfig(patch: Partial<VaultConfig>): Promise<void> {
   const config = await getVaultConfig();
   if (!config) {
     return;
   }
-
   await db.settings.put({
     id: "config",
-    value: {
-      ...config,
-      updatedAt: new Date().toISOString(),
-    },
+    value: { ...config, ...patch, updatedAt: new Date().toISOString() },
   });
+}
+
+async function touchConfig(): Promise<void> {
+  await patchConfig({});
 }

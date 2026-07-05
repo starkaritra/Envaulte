@@ -8,11 +8,13 @@ import {
   Chip,
   Container,
   Divider,
+  LinearProgress,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
 import type { VaultConfig } from "../types";
+import { estimateStrength } from "../lib/security";
 
 type AuthScreenProps = {
   hasVault: boolean;
@@ -33,6 +35,7 @@ export function AuthScreen({
   const [recoveryKey, setRecoveryKey] = useState("");
   const [nextMasterPassword, setNextMasterPassword] = useState("");
   const [busy, setBusy] = useState<"unlock" | "recover" | null>(null);
+  const strength = estimateStrength(masterPassword);
 
   async function handleUnlock(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,12 +66,13 @@ export function AuthScreen({
         <Box>
           <Chip label="Professional local vault" color="success" sx={{ mb: 2 }} />
           <Typography variant="h2" sx={{ fontWeight: 700 }} gutterBottom>
-            Bank Vault
+            Envaulte
           </Typography>
           <Typography variant="h6" color="text.secondary" sx={{ maxWidth: 760 }}>
-            Local encrypted bank credential storage with IndexedDB persistence, bank-level
-            organization, and a recovery-key based password reset flow that is safer than personal
-            facts like date of birth or home pincode.
+            Local, heavily-encrypted vault for passwords, PINs, cards, and bank details.
+            Data is stored only in your browser (IndexedDB), protected with Argon2id key
+            derivation and AES-GCM, with a recovery-key based reset flow that is safer than
+            personal facts like date of birth or home pincode.
           </Typography>
         </Box>
 
@@ -99,6 +103,19 @@ export function AuthScreen({
                     required
                     slotProps={{ htmlInput: { minLength: 8 } }}
                   />
+                  {!hasVault && masterPassword ? (
+                    <Box>
+                      <LinearProgress
+                        variant="determinate"
+                        value={(strength.score / 4) * 100}
+                        color={strength.score >= 3 ? "success" : strength.score >= 2 ? "warning" : "error"}
+                        sx={{ borderRadius: 1, height: 8 }}
+                      />
+                      <Typography variant="caption" color="text.secondary">
+                        Strength: {strength.label}
+                      </Typography>
+                    </Box>
+                  ) : null}
                   <Button type="submit" size="large" variant="contained" disabled={busy !== null}>
                     {busy === "unlock"
                       ? "Working..."
