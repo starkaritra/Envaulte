@@ -16,6 +16,9 @@ core-wasm/pkg-node
 .wrangler
 server/.wrangler
 
+# Tauri generated files
+src-tauri/gen
+
 # TypeScript incremental build cache
 *.tsbuildinfo
 

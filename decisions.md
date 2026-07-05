@@ -370,3 +370,24 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   Sync is manual ("Sync now") for now; background/auto-sync + QR pairing are future.
 - Links: server/src/index.ts, server/wrangler.toml, src/lib/sync.ts, src/hooks/useVault.ts,
   scripts/smoke-sync.cjs, scripts/smoke-sync-web.mjs, index.html (CSP)
+
+## [EV-019] Tauri 2 desktop shell (v3 slice 5)
+- Date: 2026-07-05
+- Status: accepted
+- Context: Package the web app as a lightweight native desktop app (and prepare the same shell for
+  mobile) per EV-009, without duplicating logic.
+- Decision:
+  - `src-tauri/` Tauri 2 project, detached from the root cargo workspace (empty `[workspace]`) so its
+    heavy deps/profile don't affect `cargo test` for the core. `lib.rs` exposes `run()` with
+    `#[cfg_attr(mobile, tauri::mobile_entry_point)]` so the identical shell targets iOS/Android next.
+  - Hosts the SAME Vite web build (React + WASM core) — `beforeDevCommand`/`devUrl` for dev,
+    `beforeBuildCommand: npm run build` + `frontendDist: ../dist` for release. `security.csp: null`
+    defers to the app's own meta CSP. Icons generated via `tauri icon` from a source PNG (incl.
+    iOS/Android sets).
+  - npm scripts: `desktop:dev`, `desktop:build`.
+- Rationale: Reuses 100% of the web UI + Rust core; native window at a fraction of Electron's size.
+- Consequences: Verified — debug + release compile clean under MSVC; `tauri build --no-bundle`
+  produced `envaulte-desktop.exe` (~4 MB) embedding the app, and it launches and stays running
+  (WebView2 + WASM init OK). Installer bundling (MSI/NSIS) not exercised here (`--no-bundle`); it
+  and the mobile targets are follow-ups. `src-tauri/target` git-ignored; icons committed as assets.
+- Links: src-tauri/, src-tauri/tauri.conf.json, src-tauri/src/lib.rs, package.json

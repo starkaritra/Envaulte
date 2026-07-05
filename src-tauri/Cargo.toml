@@ -1,0 +1,28 @@
+[package]
+name = "envaulte-desktop"
+version = "0.3.0"
+description = "Envaulte desktop shell"
+edition = "2021"
+
+# Detach from the root workspace: the Tauri app has its own heavy dependency
+# graph and build profile, and must not be pulled into `cargo test` for the core.
+[workspace]
+
+[lib]
+name = "envaulte_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

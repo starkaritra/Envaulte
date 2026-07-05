@@ -18,7 +18,10 @@
     "smoke:v3": "node scripts/smoke-v3.mjs",
     "sync:dev": "wrangler dev --config server/wrangler.toml --ip 127.0.0.1 --port 8787",
     "smoke:sync": "node scripts/smoke-sync.cjs",
-    "smoke:sync:web": "node scripts/smoke-sync-web.mjs"
+    "smoke:sync:web": "node scripts/smoke-sync-web.mjs",
+    "tauri": "tauri",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -31,6 +34,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.11.3",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
