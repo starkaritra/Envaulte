@@ -391,3 +391,28 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   (WebView2 + WASM init OK). Installer bundling (MSI/NSIS) not exercised here (`--no-bundle`); it
   and the mobile targets are follow-ups. `src-tauri/target` git-ignored; icons committed as assets.
 - Links: src-tauri/, src-tauri/tauri.conf.json, src-tauri/src/lib.rs, package.json
+
+## [EV-020] Frontend polish: dark/light theme, "modes" catalog, monogram tiles
+- Date: 2026-07-05
+- Status: accepted
+- Context: Owner asked for a minimalistic "local vault" look, smooth flows, and guided "modes"
+  (finance with popular banks, site logins with popular sites, plus others we support).
+- Decision:
+  - Theme: `makeTheme(mode)` factory (deep-slate dark + calm light) with teal accent, Inter,
+    rounded cards, hairline borders, blurred app bar, subtle gradient backdrop. `ThemeModeProvider`
+    persists choice (localStorage), system-aware default biased to dark; toggle in the app bar.
+  - Modes: data-only `src/lib/catalog.ts` — Finance (banks), Site logins (sites), Identity, Secure
+    notes, Wi-Fi, Crypto wallet — each with an item type + template fields; banks/sites carry brand
+    colors + presets. `ModePicker` (mode grid -> searchable preset grid -> Custom). Picking scaffolds
+    a brand-colored group (reused by name) + opens the item editor pre-filled.
+  - Branding: `Monogram` tile (colored initials) instead of external logos — deliberate privacy +
+    no-network + no-copyright choice; used in the group list, group header, and preset grid.
+  - "New" is now the primary add entry; manual group/item add kept as fallback.
+- Rationale: Guided, on-brand entry for the most common vault contents without leaking which
+  banks/sites a user has; minimal, themeable, offline.
+- Consequences: Verified in-browser (`smoke:modes`, Playwright): theme toggle + Finance (HDFC) and
+  Site logins (GitHub) scaffold branded groups + prefilled items, no console errors. Build green.
+  Fixed: ModePicker resets to the mode grid on close. Mobile app NOT yet built (desktop only;
+  Android is a follow-up slice, iOS needs macOS).
+- Links: src/theme.ts, src/ThemeModeProvider.tsx, src/lib/catalog.ts, src/components/ModePicker.tsx,
+  src/components/Monogram.tsx, src/App.tsx, scripts/smoke-modes.mjs

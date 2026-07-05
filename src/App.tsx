@@ -40,14 +40,20 @@ import SyncIcon from "@mui/icons-material/Sync";
 import KeyOutlinedIcon from "@mui/icons-material/KeyOutlined";
 import AccountBalanceOutlinedIcon from "@mui/icons-material/AccountBalanceOutlined";
 import PeopleOutlineIcon from "@mui/icons-material/PeopleAltOutlined";
+import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
+import DarkModeOutlinedIcon from "@mui/icons-material/DarkModeOutlined";
 import { AuthScreen } from "./components/AuthScreen";
 import { GroupEditor } from "./components/GroupEditor";
 import { ItemEditor } from "./components/ItemEditor";
+import { ModePicker } from "./components/ModePicker";
+import { Monogram } from "./components/Monogram";
 import { RecoveryPhraseDialog } from "./components/RecoveryPhraseDialog";
 import { useVault } from "./hooks/useVault";
 import { useAutoLock } from "./hooks/useAutoLock";
+import { useThemeMode } from "./ThemeModeProvider";
 import { copyWithAutoClear } from "./lib/security";
 import { ITEM_TYPE_LABELS } from "./lib/itemTypes";
+import type { CatalogMode, CatalogPreset } from "./lib/catalog";
 import type { Group as CoreGroup, Item as CoreItem } from "./lib/core";
 import type { VaultGroup, VaultItem, VaultItemType } from "./types";
 
@@ -80,6 +86,8 @@ function App() {
   const [newProfileName, setNewProfileName] = useState("");
   const [syncOpen, setSyncOpen] = useState(false);
   const [urlDraft, setUrlDraft] = useState("");
+  const [modePickerOpen, setModePickerOpen] = useState(false);
+  const { mode: themeMode, toggle: toggleTheme } = useThemeMode();
 
   // Clear the in-memory keys after 5 minutes of inactivity.
   useAutoLock(v.status === "unlocked", v.lock);
@@ -115,6 +123,48 @@ function App() {
     } catch {
       setToast("Copy failed.");
     }
+  }
+
+  // Ensure a brand-colored group exists for a catalog pick, reusing one by name.
+  async function ensureGroupForPick(mode: CatalogMode, preset: CatalogPreset | null) {
+    const name = preset ? preset.name : mode.groupName ?? mode.label;
+    const existing = v.groups.find((g) => g.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      setSelectedGroupId(existing.id);
+      return existing;
+    }
+    const now = new Date().toISOString();
+    const group: CoreGroup = {
+      id: crypto.randomUUID(),
+      name,
+      website: preset?.domain ?? "",
+      color: preset?.color ?? mode.color,
+      notes: "",
+      createdAt: now,
+      updatedAt: now,
+    };
+    await v.saveGroup(group);
+    setSelectedGroupId(group.id);
+    return group;
+  }
+
+  async function handlePickMode(mode: CatalogMode, preset: CatalogPreset | null) {
+    setModePickerOpen(false);
+    const group = await ensureGroupForPick(mode, preset);
+    const now = new Date().toISOString();
+    const prefilled: VaultItem = {
+      id: crypto.randomUUID(),
+      groupId: group.id,
+      type: mode.itemType,
+      label: preset?.name ?? "",
+      fields: mode.fields(),
+      website: preset?.domain ?? "",
+      notes: "",
+      favorite: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setItemEditor({ open: true, initial: prefilled });
   }
 
   if (v.status === "loading") {
@@ -226,6 +276,13 @@ function App() {
               sx={{ minWidth: { xs: 140, md: 220 } }}
             />
             <Button
+              startIcon={<AddCircleIcon />}
+              variant="contained"
+              onClick={() => setModePickerOpen(true)}
+            >
+              New
+            </Button>
+            <Button
               startIcon={<SyncIcon />}
               variant="outlined"
               onClick={() => {
@@ -235,6 +292,13 @@ function App() {
             >
               Sync
             </Button>
+            <IconButton onClick={toggleTheme} aria-label="Toggle theme">
+              {themeMode === "dark" ? (
+                <LightModeOutlinedIcon />
+              ) : (
+                <DarkModeOutlinedIcon />
+              )}
+            </IconButton>
             <Button startIcon={<LogoutIcon />} variant="outlined" onClick={v.lock}>
               Lock
             </Button>
@@ -291,11 +355,9 @@ function App() {
                         <ListItemButton
                           selected={effectiveGroupId === group.id}
                           onClick={() => setSelectedGroupId(group.id)}
-                          sx={{ py: 2 }}
+                          sx={{ py: 2, gap: 2 }}
                         >
-                          <Avatar variant="rounded" sx={{ mr: 2, bgcolor: group.color, width: 42, height: 42 }}>
-                            {group.name.slice(0, 1).toUpperCase()}
-                          </Avatar>
+                          <Monogram name={group.name} color={group.color} size={42} />
                           <ListItemText
                             primary={group.name}
                             secondary={`${v.items.filter((i) => i.groupId === group.id).length} items`}
@@ -318,9 +380,7 @@ function App() {
                     <Stack spacing={3}>
                       <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ justifyContent: "space-between" }}>
                         <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-                          <Avatar sx={{ bgcolor: selectedGroup.color }}>
-                            {selectedGroup.name.slice(0, 1).toUpperCase()}
-                          </Avatar>
+                          <Monogram name={selectedGroup.name} color={selectedGroup.color} size={44} />
                           <Box>
                             <Typography variant="h5" sx={{ fontWeight: 700 }}>
                               {selectedGroup.name}
@@ -429,6 +489,12 @@ function App() {
       ) : null}
 
       <RecoveryPhraseDialog phrase={v.recoveryPhrase} onClose={v.clearRecoveryPhrase} />
+
+      <ModePicker
+        open={modePickerOpen}
+        onClose={() => setModePickerOpen(false)}
+        onPick={handlePickMode}
+      />
 
       <Dialog open={syncOpen} onClose={() => setSyncOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>End-to-end encrypted sync</DialogTitle>

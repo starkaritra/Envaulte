@@ -21,7 +21,8 @@
     "smoke:sync:web": "node scripts/smoke-sync-web.mjs",
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "smoke:modes": "node scripts/smoke-modes.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

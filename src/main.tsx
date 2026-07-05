@@ -1,9 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { CssBaseline, ThemeProvider } from "@mui/material";
 import App from "./App";
 import "./styles.css";
-import { appTheme } from "./theme";
+import { ThemeModeProvider } from "./ThemeModeProvider";
 
 if (import.meta.env.DEV) {
   // Boot-time integrity check that the Rust WASM core loaded and round-trips.
@@ -14,9 +13,8 @@ if (import.meta.env.DEV) {
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <ThemeProvider theme={appTheme}>
-      <CssBaseline />
+    <ThemeModeProvider>
       <App />
-    </ThemeProvider>
+    </ThemeModeProvider>
   </React.StrictMode>
 );
