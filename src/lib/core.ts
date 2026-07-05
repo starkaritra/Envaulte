@@ -7,7 +7,7 @@
 
 import { Vault, generateRecoveryPhrase } from "../../core-wasm/pkg/envaulte_core_wasm.js";
 
-// --- Types mirroring the Rust model (serde snake_case field names) ---
+// --- Types mirroring the Rust model (serde camelCase field names) ---
 
 export type Field = { key: string; value: string; secret: boolean };
 
@@ -17,28 +17,36 @@ export type Group = {
   website: string;
   color: string;
   notes: string;
-  created_at: string;
-  updated_at: string;
+  createdAt: string;
+  updatedAt: string;
 };
+
+export type VaultItemType =
+  | "login"
+  | "card"
+  | "bankAccount"
+  | "pin"
+  | "secureNote"
+  | "identity";
 
 export type Item = {
   id: string;
-  group_id: string;
-  item_type: "login" | "card" | "bankAccount" | "pin" | "secureNote" | "identity";
+  groupId: string;
+  itemType: VaultItemType;
   label: string;
   fields: Field[];
   website: string;
   notes: string;
   favorite: boolean;
-  created_at: string;
-  updated_at: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type ProfileDoc = {
   name: string;
   groups: Record<string, Group>;
   items: Record<string, Item>;
-  updated_at: string;
+  updatedAt: string;
 };
 
 export type WrappedDek = { profile_id: string; blob: string };
@@ -55,8 +63,19 @@ export { generateRecoveryPhrase };
 export class Core {
   private constructor(private readonly vault: Vault) {}
 
+  /** Set up / recover from a recovery phrase. */
   static fromPhrase(phrase: string, passphrase = ""): Core {
     return new Core(Vault.fromPhrase(phrase, passphrase));
+  }
+
+  /** Daily unlock from a locally-wrapped copy of the root keys. */
+  static fromLocal(masterPassword: string, localWrappedJson: string): Core {
+    return new Core(Vault.fromLocal(masterPassword, localWrappedJson));
+  }
+
+  /** Produce a JSON `LocalWrapped` to persist for future daily unlocks. */
+  wrapLocal(masterPassword: string): string {
+    return this.vault.wrapLocal(masterPassword);
   }
 
   accountPublicKeyHex(): string {
@@ -110,8 +129,8 @@ export function coreSelfCheck(): boolean {
     website: "",
     color: "#000",
     notes: "",
-    created_at: "t",
-    updated_at: "t",
+    createdAt: "t",
+    updatedAt: "t",
   });
   const b = Core.fromPhrase(phrase);
   b.openProfile(wrappedDek, [blob, groupBlob]);

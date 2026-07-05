@@ -1,0 +1,284 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Core,
+  generateRecoveryPhrase,
+  type Group,
+  type Item,
+  type ProfileDoc,
+} from "../lib/core";
+import {
+  appendChange,
+  deleteProfile as deleteProfileRows,
+  destroyAll,
+  getChanges,
+  getConfig,
+  getLocalWrapped,
+  hasVault,
+  listProfiles,
+  saveConfig,
+  saveLocalWrapped,
+  saveProfile,
+} from "../lib/vaultStore";
+
+export type VaultStatus = "loading" | "empty" | "locked" | "unlocked";
+
+type ProfileMeta = { id: string; name: string };
+
+export function useVault() {
+  const [status, setStatus] = useState<VaultStatus>("loading");
+  const [core, setCore] = useState<Core | null>(null);
+  const [profiles, setProfiles] = useState<ProfileMeta[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string>("");
+  const [snapshot, setSnapshot] = useState<ProfileDoc | null>(null);
+  const [recoveryPhrase, setRecoveryPhrase] = useState<string | null>(null);
+  const [error, setError] = useState<string>("");
+
+  useEffect(() => {
+    void (async () => {
+      setStatus((await hasVault()) ? "locked" : "empty");
+    })();
+  }, []);
+
+  const refreshSnapshot = useCallback(
+    (activeCore: Core, profileId: string) => {
+      if (!profileId) {
+        setSnapshot(null);
+        return;
+      }
+      setSnapshot(activeCore.snapshot(profileId));
+    },
+    []
+  );
+
+  /** Open every stored profile into the given core and load its snapshot. */
+  const openAllProfiles = useCallback(
+    async (activeCore: Core): Promise<ProfileMeta[]> => {
+      const rows = await listProfiles();
+      for (const row of rows) {
+        const blobs = await getChanges(row.id);
+        activeCore.openProfile(JSON.parse(row.wrappedDek), blobs);
+      }
+      const metas = rows.map((r) => ({ id: r.id, name: r.name }));
+      setProfiles(metas);
+      return metas;
+    },
+    []
+  );
+
+  const createVault = useCallback(
+    async (masterPassword: string) => {
+      setError("");
+      const phrase = generateRecoveryPhrase();
+      const activeCore = Core.fromPhrase(phrase);
+
+      // Persist the master-password-wrapped root keys for daily unlock.
+      await saveLocalWrapped(activeCore.wrapLocal(masterPassword));
+      await saveConfig({
+        version: 3,
+        accountPublicKey: activeCore.accountPublicKeyHex(),
+        createdAt: new Date().toISOString(),
+      });
+
+      // Seed a default profile so the user has somewhere to put items.
+      const profileId = crypto.randomUUID();
+      const created = activeCore.createProfile(profileId, "Personal");
+      await saveProfile({
+        id: profileId,
+        name: "Personal",
+        wrappedDek: JSON.stringify(created.wrappedDek),
+        createdAt: new Date().toISOString(),
+      });
+      await appendChange(profileId, created.blob);
+
+      setCore(activeCore);
+      setProfiles([{ id: profileId, name: "Personal" }]);
+      setActiveProfileId(profileId);
+      refreshSnapshot(activeCore, profileId);
+      setRecoveryPhrase(phrase);
+      setStatus("unlocked");
+    },
+    [refreshSnapshot]
+  );
+
+  const unlock = useCallback(
+    async (masterPassword: string) => {
+      setError("");
+      const localWrapped = await getLocalWrapped();
+      if (!localWrapped) {
+        setError("No vault on this device.");
+        return;
+      }
+      let activeCore: Core;
+      try {
+        activeCore = Core.fromLocal(masterPassword, localWrapped);
+      } catch {
+        setError("Incorrect master password.");
+        return;
+      }
+      const metas = await openAllProfiles(activeCore);
+      setCore(activeCore);
+      const first = metas[0]?.id ?? "";
+      setActiveProfileId(first);
+      refreshSnapshot(activeCore, first);
+      setStatus("unlocked");
+    },
+    [openAllProfiles, refreshSnapshot]
+  );
+
+  const recover = useCallback(
+    async (phrase: string, newMasterPassword: string) => {
+      setError("");
+      let activeCore: Core;
+      try {
+        activeCore = Core.fromPhrase(phrase.trim().toLowerCase());
+      } catch {
+        setError("Invalid recovery phrase.");
+        return;
+      }
+      const config = await getConfig();
+      if (config && activeCore.accountPublicKeyHex() !== config.accountPublicKey) {
+        setError("That recovery phrase does not match this vault.");
+        return;
+      }
+      // Re-wrap the root keys under the new master password.
+      await saveLocalWrapped(activeCore.wrapLocal(newMasterPassword));
+      await openAllProfiles(activeCore);
+      setError("Master password reset. Unlock with your new password.");
+      setStatus("locked");
+    },
+    [openAllProfiles]
+  );
+
+  const lock = useCallback(() => {
+    setCore(null);
+    setSnapshot(null);
+    setActiveProfileId("");
+    setProfiles([]);
+    setStatus("locked");
+  }, []);
+
+  const switchProfile = useCallback(
+    (profileId: string) => {
+      if (!core) return;
+      setActiveProfileId(profileId);
+      refreshSnapshot(core, profileId);
+    },
+    [core, refreshSnapshot]
+  );
+
+  const addProfile = useCallback(
+    async (name: string) => {
+      if (!core) return;
+      const profileId = crypto.randomUUID();
+      const created = core.createProfile(profileId, name);
+      await saveProfile({
+        id: profileId,
+        name,
+        wrappedDek: JSON.stringify(created.wrappedDek),
+        createdAt: new Date().toISOString(),
+      });
+      await appendChange(profileId, created.blob);
+      setProfiles((current) => [...current, { id: profileId, name }]);
+      setActiveProfileId(profileId);
+      refreshSnapshot(core, profileId);
+    },
+    [core, refreshSnapshot]
+  );
+
+  const removeProfile = useCallback(
+    async (profileId: string) => {
+      if (!core) return;
+      await deleteProfileRows(profileId);
+      const remaining = profiles.filter((p) => p.id !== profileId);
+      setProfiles(remaining);
+      const next = remaining[0]?.id ?? "";
+      setActiveProfileId(next);
+      refreshSnapshot(core, next);
+    },
+    [core, profiles, refreshSnapshot]
+  );
+
+  const saveGroup = useCallback(
+    async (group: Group) => {
+      if (!core || !activeProfileId) return;
+      const blob = core.upsertGroup(activeProfileId, group);
+      await appendChange(activeProfileId, blob);
+      refreshSnapshot(core, activeProfileId);
+    },
+    [core, activeProfileId, refreshSnapshot]
+  );
+
+  const saveItem = useCallback(
+    async (item: Item) => {
+      if (!core || !activeProfileId) return;
+      const blob = core.upsertItem(activeProfileId, item);
+      await appendChange(activeProfileId, blob);
+      refreshSnapshot(core, activeProfileId);
+    },
+    [core, activeProfileId, refreshSnapshot]
+  );
+
+  const removeGroup = useCallback(
+    async (groupId: string) => {
+      if (!core || !activeProfileId) return;
+      const blob = core.deleteGroup(activeProfileId, groupId);
+      await appendChange(activeProfileId, blob);
+      refreshSnapshot(core, activeProfileId);
+    },
+    [core, activeProfileId, refreshSnapshot]
+  );
+
+  const removeItem = useCallback(
+    async (itemId: string) => {
+      if (!core || !activeProfileId) return;
+      const blob = core.deleteItem(activeProfileId, itemId);
+      await appendChange(activeProfileId, blob);
+      refreshSnapshot(core, activeProfileId);
+    },
+    [core, activeProfileId, refreshSnapshot]
+  );
+
+  const destroy = useCallback(async () => {
+    await destroyAll();
+    lock();
+    setStatus("empty");
+  }, [lock]);
+
+  const groups = useMemo(
+    () =>
+      snapshot
+        ? Object.values(snapshot.groups).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        : [],
+    [snapshot]
+  );
+  const items = useMemo(
+    () =>
+      snapshot
+        ? Object.values(snapshot.items).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        : [],
+    [snapshot]
+  );
+
+  return {
+    status,
+    error,
+    profiles,
+    activeProfileId,
+    groups,
+    items,
+    recoveryPhrase,
+    clearRecoveryPhrase: () => setRecoveryPhrase(null),
+    createVault,
+    unlock,
+    recover,
+    lock,
+    switchProfile,
+    addProfile,
+    removeProfile,
+    saveGroup,
+    saveItem,
+    removeGroup,
+    removeItem,
+    destroy,
+  };
+}

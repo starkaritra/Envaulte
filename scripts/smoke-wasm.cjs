@@ -26,23 +26,23 @@ const groupBlob = a.upsertGroup(
     website: "acme.test",
     color: "#0B5D55",
     notes: "",
-    created_at: "t0",
-    updated_at: "t0",
+    createdAt: "t0",
+    updatedAt: "t0",
   })
 );
 const itemBlobA = a.upsertItem(
   "p1",
   JSON.stringify({
     id: "i1",
-    group_id: "g1",
-    item_type: "login",
+    groupId: "g1",
+    itemType: "login",
     label: "Net banking",
     fields: [{ key: "Password", value: "s3cret", secret: true }],
     website: "",
     notes: "",
     favorite: false,
-    created_at: "t0",
-    updated_at: "t0",
+    createdAt: "t0",
+    updatedAt: "t0",
   })
 );
 
@@ -66,30 +66,30 @@ const itemBlobB = b.upsertItem(
   "p1",
   JSON.stringify({
     id: "i2",
-    group_id: "g1",
-    item_type: "pin",
+    groupId: "g1",
+    itemType: "pin",
     label: "ATM PIN",
     fields: [{ key: "PIN", value: "4291", secret: true }],
     website: "",
     notes: "",
     favorite: false,
-    created_at: "t1",
-    updated_at: "t1",
+    createdAt: "t1",
+    updatedAt: "t1",
   })
 );
 const itemBlobA2 = a.upsertItem(
   "p1",
   JSON.stringify({
     id: "i3",
-    group_id: "g1",
-    item_type: "secureNote",
+    groupId: "g1",
+    itemType: "secureNote",
     label: "Locker code",
     fields: [{ key: "Note", value: "12-8-31", secret: true }],
     website: "",
     notes: "",
     favorite: false,
-    created_at: "t1",
-    updated_at: "t1",
+    createdAt: "t1",
+    updatedAt: "t1",
   })
 );
 a.applyChange("p1", itemBlobB);
@@ -128,5 +128,23 @@ try {
   rejected = true;
 }
 assert(rejected, "different account cannot unwrap the profile DEK");
+
+// Local (master-password) unlock: wrap roots, reconstruct without the phrase.
+const localWrapped = a.wrapLocal("master-pw-123");
+const c = wasm.Vault.fromLocal("master-pw-123", localWrapped);
+assert(
+  c.accountPublicKeyHex() === a.accountPublicKeyHex(),
+  "local unlock reconstructs the same account"
+);
+c.openProfile(wrappedDek, [initBlob, groupBlob, itemBlobA]);
+assert(JSON.parse(c.snapshot("p1")).items.i1, "local-unlocked vault reads the profile");
+
+let badPw = false;
+try {
+  wasm.Vault.fromLocal("wrong-pw", localWrapped);
+} catch (e) {
+  badPw = true;
+}
+assert(badPw, "wrong master password is rejected");
 
 console.log("RESULT PASS: WASM core full flow + cross-device merge verified");

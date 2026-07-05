@@ -14,7 +14,8 @@
     "build:wasm:node": "wasm-pack build core-wasm --target nodejs --out-dir pkg-node --dev",
     "test:core": "cargo test -p envaulte-core",
     "smoke:core": "node scripts/smoke-wasm.cjs",
-    "smoke:core:web": "node scripts/smoke-core-web.mjs"
+    "smoke:core:web": "node scripts/smoke-core-web.mjs",
+    "smoke:v3": "node scripts/smoke-v3.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

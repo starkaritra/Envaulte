@@ -11,8 +11,8 @@ use base64::Engine;
 use wasm_bindgen::prelude::*;
 
 use envaulte_core::keys::{
-    generate_recovery_phrase, new_profile_dek, root_keys_from_phrase, unwrap_dek, wrap_dek,
-    RootKeys, WrappedDek,
+    generate_recovery_phrase, new_profile_dek, root_keys_from_phrase, unwrap_dek,
+    unwrap_roots_local, wrap_dek, wrap_roots_local, LocalWrapped, RootKeys, WrappedDek,
 };
 use envaulte_core::model::{Group, Item};
 use envaulte_core::store::ProfileStore;
@@ -59,6 +59,25 @@ impl Vault {
             roots: root_keys_from_phrase(phrase, passphrase).map_err(err)?,
             profiles: HashMap::new(),
         })
+    }
+
+    /// Daily unlock: reconstruct the vault from a locally-wrapped copy of the
+    /// root keys using the master password.
+    #[wasm_bindgen(js_name = fromLocal)]
+    pub fn from_local(master_password: &str, local_wrapped_json: &str) -> Result<Vault, JsError> {
+        let wrapped: LocalWrapped = serde_json::from_str(local_wrapped_json).map_err(err)?;
+        Ok(Vault {
+            roots: unwrap_roots_local(master_password, &wrapped).map_err(err)?,
+            profiles: HashMap::new(),
+        })
+    }
+
+    /// Produce a locally-wrapped copy of the root keys under `master_password`,
+    /// to persist for future daily unlocks. Returns a JSON `LocalWrapped`.
+    #[wasm_bindgen(js_name = wrapLocal)]
+    pub fn wrap_local_js(&self, master_password: &str) -> Result<String, JsError> {
+        let wrapped = wrap_roots_local(&self.roots, master_password).map_err(err)?;
+        serde_json::to_string(&wrapped).map_err(err)
     }
 
     /// Hex-encoded account public key — the only identity the server ever sees.

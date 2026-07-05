@@ -22,6 +22,7 @@ pub struct Field {
 
 /// A container that groups items (e.g. a bank, a service, a category).
 #[derive(Reconcile, Hydrate, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Group {
     pub id: String,
     pub name: String,
@@ -36,6 +37,7 @@ pub struct Group {
 /// (login|card|bankAccount|pin|secureNote|identity); kept as a string so the
 /// CRDT schema is stable if new types are added.
 #[derive(Reconcile, Hydrate, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Item {
     pub id: String,
     pub group_id: String,
@@ -51,6 +53,7 @@ pub struct Item {
 
 /// The full materialized contents of one profile's Automerge document.
 #[derive(Reconcile, Hydrate, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProfileDoc {
     pub name: String,
     pub groups: HashMap<String, Group>,

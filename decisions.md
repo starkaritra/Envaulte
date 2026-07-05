@@ -314,3 +314,30 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   strict CSP with no wasm errors. A dev-only self-check in `main.tsx` logs core health on boot.
   Fresh clones must run `npm run build:wasm` before `npm run dev|build`.
 - Links: core-wasm/, src/lib/core.ts, vite.config.ts, .cargo/config.toml, scripts/smoke-wasm.cjs
+
+## [EV-017] React UI rebuilt on the Rust core with profiles (v3 slice 3)
+- Date: 2026-07-05
+- Status: accepted
+- Context: Replace the v2 React UI (which used TS crypto + a bank/credential model over IndexedDB)
+  with one driven by the WASM core, and expose the Profile -> Group -> Item model.
+- Decision:
+  - Core/WASM extended for daily unlock: `wrap_roots_local`/`unwrap_roots_local` (keys.rs) store the
+    root keys (RMK || account seed) wrapped by the master password; WASM exposes `Vault.fromLocal`
+    and `wrapLocal`. Model JSON switched to serde camelCase to match UI types.
+  - `src/lib/vaultStore.ts`: v3 Dexie DB `envaulte-v3` (settings, profiles, changes). Stores only
+    ciphertext (the encrypted CRDT op-log) + non-secret metadata + the locally-wrapped root keys.
+  - `src/hooks/useVault.ts`: session orchestration — create/unlock/recover/lock, profile
+    add/switch/remove, group/item CRUD. Each mutation appends the returned encrypted blob to the
+    op-log and re-snapshots.
+  - UI: rewritten `AuthScreen` (create with confirm + strength meter, unlock, recover-by-phrase),
+    `RecoveryPhraseDialog` (24-word one-time display), profile switcher, groups/items views reusing
+    `GroupEditor`/`ItemEditor` (v2 `type` mapped to core `itemType` at the boundary). Auto-lock wired.
+- Rationale: One Rust core now backs the web UI; profiles are first-class; local persistence is a
+  pure encrypted op-log ready for sync (slice 4).
+- Consequences: End-to-end verified (`npm run smoke:v3`, Playwright): create -> phrase -> add
+  group+item -> lock -> unlock -> data persisted, no console errors. Build green; v2 vitest (13) and
+  Rust core (19) still pass. v2 modules (repository/crypto/migrate) intentionally kept — the
+  migration slice (6) needs them to read old vaults. Dev wasm bundle is 4.5 MB unoptimized; a
+  release wasm-opt build will shrink it (future). `listProfiles` sorts in JS (createdAt not indexed).
+- Links: core/src/keys.rs, core-wasm/src/lib.rs, src/lib/vaultStore.ts, src/hooks/useVault.ts,
+  src/App.tsx, src/components/AuthScreen.tsx, scripts/smoke-v3.mjs

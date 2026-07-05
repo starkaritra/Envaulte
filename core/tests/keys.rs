@@ -3,7 +3,8 @@
 use envaulte_core::crypto::{aead_decrypt, aead_encrypt};
 use envaulte_core::keys::{
     generate_recovery_phrase, make_pairing_bundle, new_profile_dek, open_pairing_bundle,
-    root_keys_from_phrase, unwrap_dek, unwrap_local, wrap_dek, wrap_local,
+    root_keys_from_phrase, unwrap_dek, unwrap_local, unwrap_roots_local, wrap_dek, wrap_local,
+    wrap_roots_local,
 };
 
 fn phrase() -> String {
@@ -120,4 +121,28 @@ fn pairing_bundle_rejects_wrong_pin() {
     let roots = root_keys_from_phrase(&phrase(), "").unwrap();
     let bundle = make_pairing_bundle(&roots, "8261").unwrap();
     assert!(open_pairing_bundle(&bundle, "0000").is_err());
+}
+
+#[test]
+fn local_roots_round_trip_reconstructs_account_and_rmk() {
+    let p = phrase();
+    let roots = root_keys_from_phrase(&p, "").unwrap();
+    let wrapped = wrap_roots_local(&roots, "master-pw").unwrap();
+
+    let reconstructed = unwrap_roots_local("master-pw", &wrapped).unwrap();
+    assert_eq!(reconstructed.rmk(), roots.rmk());
+    assert_eq!(
+        reconstructed.account_public_key(),
+        roots.account_public_key()
+    );
+    // And matches a fresh derivation from the phrase.
+    let from_phrase = root_keys_from_phrase(&p, "").unwrap();
+    assert_eq!(reconstructed.rmk(), from_phrase.rmk());
+}
+
+#[test]
+fn local_roots_reject_wrong_master_password() {
+    let roots = root_keys_from_phrase(&phrase(), "").unwrap();
+    let wrapped = wrap_roots_local(&roots, "right-pw").unwrap();
+    assert!(unwrap_roots_local("wrong-pw", &wrapped).is_err());
 }

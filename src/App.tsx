@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Alert,
   AppBar,
@@ -8,6 +8,7 @@ import {
   Card,
   CardContent,
   Chip,
+  CircularProgress,
   Container,
   Dialog,
   DialogActions,
@@ -20,6 +21,7 @@ import {
   List,
   ListItemButton,
   ListItemText,
+  MenuItem,
   Paper,
   Snackbar,
   Stack,
@@ -34,50 +36,37 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import AddCircleIcon from "@mui/icons-material/AddCircle";
 import EditIcon from "@mui/icons-material/Edit";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
-import BackupOutlinedIcon from "@mui/icons-material/BackupOutlined";
 import KeyOutlinedIcon from "@mui/icons-material/KeyOutlined";
-import StorageOutlinedIcon from "@mui/icons-material/StorageOutlined";
 import AccountBalanceOutlinedIcon from "@mui/icons-material/AccountBalanceOutlined";
+import PeopleOutlineIcon from "@mui/icons-material/PeopleAltOutlined";
 import { AuthScreen } from "./components/AuthScreen";
-import { RecoveryDialog } from "./components/RecoveryDialog";
 import { GroupEditor } from "./components/GroupEditor";
 import { ItemEditor } from "./components/ItemEditor";
-import { BackupDialog } from "./components/BackupDialog";
+import { RecoveryPhraseDialog } from "./components/RecoveryPhraseDialog";
+import { useVault } from "./hooks/useVault";
 import { useAutoLock } from "./hooks/useAutoLock";
 import { copyWithAutoClear } from "./lib/security";
 import { ITEM_TYPE_LABELS } from "./lib/itemTypes";
-import {
-  createVault,
-  deleteGroup,
-  deleteItem,
-  destroyVault,
-  getVaultConfig,
-  resetMasterPassword,
-  saveGroup,
-  saveItem,
-  unlockVault,
-  vaultExists,
-} from "./lib/repository";
-import type {
-  VaultConfig,
-  VaultGroup,
-  VaultItem,
-  VaultPayload,
-  VaultSession,
-} from "./types";
+import type { Group as CoreGroup, Item as CoreItem } from "./lib/core";
+import type { VaultGroup, VaultItem, VaultItemType } from "./types";
+
+// Editors use the v2 `VaultItem` shape (field `type`); the core uses `itemType`.
+function toCoreItem(item: VaultItem): CoreItem {
+  const { type, ...rest } = item;
+  return { ...rest, itemType: type };
+}
+function toEditorItem(item: CoreItem): VaultItem {
+  const { itemType, ...rest } = item;
+  return { ...rest, type: itemType as VaultItemType };
+}
 
 function App() {
-  const [session, setSession] = useState<VaultSession | null>(null);
-  const [vault, setVault] = useState<VaultPayload>({ groups: [], items: [] });
-  const [vaultConfig, setVaultConfig] = useState<VaultConfig | null>(null);
-  const [hasVault, setHasVault] = useState(false);
-  const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
+  const v = useVault();
   const [search, setSearch] = useState("");
   const [selectedGroupId, setSelectedGroupId] = useState("");
   const [toast, setToast] = useState("");
   const [revealMap, setRevealMap] = useState<Record<string, boolean>>({});
-  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
-
+  const [confirmDestroy, setConfirmDestroy] = useState(false);
   const [groupEditor, setGroupEditor] = useState<{ open: boolean; initial: VaultGroup | null }>({
     open: false,
     initial: null,
@@ -86,456 +75,331 @@ function App() {
     open: false,
     initial: null,
   });
-  const [backupOpen, setBackupOpen] = useState(false);
+  const [newProfileOpen, setNewProfileOpen] = useState(false);
+  const [newProfileName, setNewProfileName] = useState("");
 
-  useEffect(() => {
-    void initializeMeta();
-  }, []);
-
-  useEffect(() => {
-    if (!selectedGroupId && vault.groups[0]) {
-      setSelectedGroupId(vault.groups[0].id);
-    }
-  }, [selectedGroupId, vault.groups]);
-
-  useAutoLock(Boolean(session), () => handleLockVault("Vault auto-locked after inactivity."));
+  // Clear the in-memory keys after 5 minutes of inactivity.
+  useAutoLock(v.status === "unlocked", v.lock);
 
   const filteredGroups = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return vault.groups;
-
-    return vault.groups.filter((group) => {
+    if (!query) return v.groups;
+    return v.groups.filter((group) => {
       const groupText = `${group.name} ${group.website} ${group.notes}`.toLowerCase();
-      const itemText = vault.items
+      const itemText = v.items
         .filter((item) => item.groupId === group.id)
         .map((item) => `${item.label} ${item.website} ${item.fields.map((f) => f.key).join(" ")}`)
         .join(" ")
         .toLowerCase();
       return `${groupText} ${itemText}`.includes(query);
     });
-  }, [search, vault.groups, vault.items]);
+  }, [search, v.groups, v.items]);
 
-  const selectedGroup = useMemo(
-    () =>
-      filteredGroups.find((group) => group.id === selectedGroupId) ??
-      vault.groups.find((group) => group.id === selectedGroupId) ??
-      null,
-    [filteredGroups, selectedGroupId, vault.groups]
-  );
+  const effectiveGroupId =
+    selectedGroupId && v.groups.some((g) => g.id === selectedGroupId)
+      ? selectedGroupId
+      : filteredGroups[0]?.id ?? "";
 
-  const selectedItems = useMemo(
-    () => (selectedGroup ? vault.items.filter((item) => item.groupId === selectedGroup.id) : []),
-    [selectedGroup, vault.items]
-  );
-
-  function showToast(text: string) {
-    setToast(text);
-  }
-
-  async function initializeMeta() {
-    const [exists, config] = await Promise.all([vaultExists(), getVaultConfig()]);
-    setHasVault(exists);
-    setVaultConfig(config);
-  }
-
-  async function handleUnlock(password: string) {
-    if (password.length < 8) {
-      showToast("Choose a master password with at least 8 characters.");
-      return;
-    }
-
-    try {
-      if (!hasVault) {
-        const created = await createVault(password);
-        setSession(created.result.session);
-        setVault(created.result.payload);
-        setRecoveryKey(created.recoveryKey);
-        showToast("Vault created.");
-      } else {
-        const unlocked = await unlockVault(password);
-        setSession(unlocked.session);
-        setVault(unlocked.payload);
-        showToast("Vault unlocked.");
-      }
-      await initializeMeta();
-    } catch (error) {
-      console.error(error);
-      const detail = error instanceof Error ? error.message : String(error);
-      // On create, a failure is not a wrong password — surface the real cause.
-      showToast(
-        hasVault
-          ? "Unable to unlock. Check your master password."
-          : `Vault creation failed: ${detail}`
-      );
-    }
-  }
-
-  async function handleRecover(recoverySecret: string, nextMasterPassword: string) {
-    if (nextMasterPassword.length < 8) {
-      showToast("New master password must be at least 8 characters.");
-      return;
-    }
-    try {
-      await resetMasterPassword(recoverySecret.trim(), nextMasterPassword);
-      showToast("Master password reset. Unlock with the new password now.");
-    } catch (error) {
-      console.error(error);
-      showToast("Recovery failed. Check the recovery key and try again.");
-    }
-  }
-
-  async function handleSaveGroup(group: VaultGroup) {
-    if (!session) return;
-    await saveGroup(session.vaultKey, group);
-    setVault((current) => {
-      const exists = current.groups.some((g) => g.id === group.id);
-      const groups = (exists
-        ? current.groups.map((g) => (g.id === group.id ? group : g))
-        : [group, ...current.groups]
-      ).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      return { ...current, groups };
-    });
-    setSelectedGroupId(group.id);
-    showToast("Group saved.");
-  }
-
-  async function handleSaveItem(item: VaultItem) {
-    if (!session) return;
-    await saveItem(session.vaultKey, item);
-    setVault((current) => {
-      const exists = current.items.some((i) => i.id === item.id);
-      const items = (exists
-        ? current.items.map((i) => (i.id === item.id ? item : i))
-        : [item, ...current.items]
-      ).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      return { ...current, items };
-    });
-    showToast("Item saved.");
-  }
-
-  async function handleDeleteGroup(groupId: string) {
-    const confirmed = window.confirm(
-      "This will remove the group and every item stored under it. Continue?"
-    );
-    if (!confirmed) return;
-
-    await deleteGroup(groupId);
-    const groups = vault.groups.filter((group) => group.id !== groupId);
-    const items = vault.items.filter((item) => item.groupId !== groupId);
-    setVault({ groups, items });
-    if (selectedGroupId === groupId) setSelectedGroupId(groups[0]?.id ?? "");
-    showToast("Group deleted.");
-  }
-
-  async function handleDeleteItem(itemId: string) {
-    await deleteItem(itemId);
-    setVault((current) => ({
-      ...current,
-      items: current.items.filter((item) => item.id !== itemId),
-    }));
-    showToast("Item deleted.");
-  }
-
-  async function handleImported(imported: VaultPayload) {
-    if (!session) return;
-    await Promise.all([
-      ...imported.groups.map((group) => saveGroup(session.vaultKey, group)),
-      ...imported.items.map((item) => saveItem(session.vaultKey, item)),
-    ]);
-    // Merge imported records into in-memory state (imported wins on id clash).
-    setVault((current) => {
-      const groupMap = new Map(current.groups.map((g) => [g.id, g]));
-      imported.groups.forEach((g) => groupMap.set(g.id, g));
-      const itemMap = new Map(current.items.map((i) => [i.id, i]));
-      imported.items.forEach((i) => itemMap.set(i.id, i));
-      return {
-        groups: [...groupMap.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-        items: [...itemMap.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-      };
-    });
-    showToast("Backup imported.");
-  }
-
-  async function handleDestroyVault() {
-    await destroyVault();
-    setSession(null);
-    setVault({ groups: [], items: [] });
-    setHasVault(false);
-    setVaultConfig(null);
-    setSelectedGroupId("");
-    setRecoveryKey(null);
-    setConfirmResetOpen(false);
-    showToast("Stored vault data was removed.");
-  }
-
-  function handleLockVault(message = "Vault locked.") {
-    setSession(null);
-    setVault({ groups: [], items: [] });
-    setSearch("");
-    setSelectedGroupId("");
-    setRevealMap({});
-    showToast(message);
-  }
+  const selectedGroup = v.groups.find((g) => g.id === effectiveGroupId) ?? null;
+  const selectedItems = selectedGroup
+    ? v.items.filter((item) => item.groupId === selectedGroup.id)
+    : [];
 
   async function handleCopy(value: string) {
     try {
       await copyWithAutoClear(value);
-      showToast("Copied. Clipboard clears in 20s.");
+      setToast("Copied. Clipboard clears in 20s.");
     } catch {
-      showToast("Copy failed.");
+      setToast("Copy failed.");
     }
+  }
+
+  if (v.status === "loading") {
+    return (
+      <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh" }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (v.status !== "unlocked") {
+    return (
+      <>
+        <AuthScreen
+          status={v.status}
+          error={v.error}
+          onCreate={v.createVault}
+          onUnlock={v.unlock}
+          onRecover={v.recover}
+          onDestroy={() => setConfirmDestroy(true)}
+        />
+        <Dialog open={confirmDestroy} onClose={() => setConfirmDestroy(false)}>
+          <DialogTitle>Clear all local vault data?</DialogTitle>
+          <DialogContent>
+            <Typography color="text.secondary">
+              This deletes every profile, item, and the wrapped keys from this device. If you have
+              your recovery phrase you can restore later; otherwise this is irreversible.
+            </Typography>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setConfirmDestroy(false)}>Cancel</Button>
+            <Button
+              color="error"
+              onClick={async () => {
+                await v.destroy();
+                setConfirmDestroy(false);
+              }}
+            >
+              Delete everything
+            </Button>
+          </DialogActions>
+        </Dialog>
+      </>
+    );
   }
 
   return (
     <>
-      {!session ? (
-        <AuthScreen
-          hasVault={hasVault}
-          vaultConfig={vaultConfig}
-          onUnlock={handleUnlock}
-          onRecover={handleRecover}
-          onDestroy={async () => setConfirmResetOpen(true)}
-        />
-      ) : (
-        <>
-          <AppBar
-            position="sticky"
-            color="inherit"
-            elevation={0}
-            sx={{ borderBottom: 1, borderColor: "divider" }}
-          >
-            <Toolbar sx={{ justifyContent: "space-between", gap: 2 }}>
-              <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
-                <Avatar sx={{ bgcolor: "primary.main" }}>
-                  <LockIcon />
-                </Avatar>
-                <Box>
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                    Envaulte
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Local encrypted vault • Argon2id + AES-GCM
-                  </Typography>
-                </Box>
-              </Stack>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-                <TextField
-                  size="small"
-                  placeholder="Search groups or items"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  slotProps={{
-                    input: {
-                      startAdornment: (
-                        <InputAdornment position="start">
-                          <SearchIcon fontSize="small" />
-                        </InputAdornment>
-                      ),
-                    },
+      <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: 1, borderColor: "divider" }}>
+        <Toolbar sx={{ justifyContent: "space-between", gap: 2, flexWrap: "wrap" }}>
+          <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
+            <Avatar sx={{ bgcolor: "primary.main" }}>
+              <LockIcon />
+            </Avatar>
+            <Box>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                Envaulte
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Local encrypted vault · Argon2id + AES-GCM · Rust core
+              </Typography>
+            </Box>
+          </Stack>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+            <TextField
+              select
+              size="small"
+              label="Profile"
+              value={v.activeProfileId}
+              onChange={(event) => {
+                if (event.target.value === "__add__") {
+                  setNewProfileOpen(true);
+                  return;
+                }
+                v.switchProfile(event.target.value);
+              }}
+              sx={{ minWidth: 180 }}
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <PeopleOutlineIcon fontSize="small" />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+            >
+              {v.profiles.map((profile) => (
+                <MenuItem key={profile.id} value={profile.id}>
+                  {profile.name}
+                </MenuItem>
+              ))}
+              <MenuItem value="__add__">+ New profile…</MenuItem>
+            </TextField>
+            <TextField
+              size="small"
+              placeholder="Search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon fontSize="small" />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+              sx={{ minWidth: { xs: 140, md: 220 } }}
+            />
+            <Button startIcon={<LogoutIcon />} variant="outlined" onClick={v.lock}>
+              Lock
+            </Button>
+          </Stack>
+        </Toolbar>
+      </AppBar>
+
+      <Container maxWidth="xl" sx={{ py: 4 }}>
+        <Stack spacing={3}>
+          <Grid container spacing={3}>
+            <Grid size={{ xs: 12, md: 4 }}>
+              <SummaryCard label="Groups" value={String(v.groups.length)} icon={<AccountBalanceOutlinedIcon />} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 4 }}>
+              <SummaryCard label="Items" value={String(v.items.length)} icon={<KeyOutlinedIcon />} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 4 }}>
+              <SummaryCard label="Profiles" value={String(v.profiles.length)} icon={<PeopleOutlineIcon />} />
+            </Grid>
+          </Grid>
+
+          <Grid container spacing={3}>
+            <Grid size={{ xs: 12, lg: 4 }}>
+              <Paper sx={{ borderRadius: 4, overflow: "hidden" }}>
+                <Box
+                  sx={{
+                    p: 2.5,
+                    borderBottom: 1,
+                    borderColor: "divider",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
                   }}
-                  sx={{ minWidth: { xs: 160, md: 280 } }}
-                />
-                <Button
-                  startIcon={<BackupOutlinedIcon />}
-                  variant="outlined"
-                  onClick={() => setBackupOpen(true)}
                 >
-                  Backup
-                </Button>
-                <Button startIcon={<LogoutIcon />} variant="outlined" onClick={() => handleLockVault()}>
-                  Lock
-                </Button>
-              </Stack>
-            </Toolbar>
-          </AppBar>
-
-          <Container maxWidth="xl" sx={{ py: 4 }}>
-            <Stack spacing={3}>
-              <Grid container spacing={3}>
-                <Grid size={{ xs: 12, md: 4 }}>
-                  <SummaryCard
-                    label="Groups"
-                    value={String(vault.groups.length)}
-                    icon={<AccountBalanceOutlinedIcon />}
-                  />
-                </Grid>
-                <Grid size={{ xs: 12, md: 4 }}>
-                  <SummaryCard
-                    label="Items"
-                    value={String(vault.items.length)}
-                    icon={<KeyOutlinedIcon />}
-                  />
-                </Grid>
-                <Grid size={{ xs: 12, md: 4 }}>
-                  <SummaryCard label="Storage" value="IndexedDB" icon={<StorageOutlinedIcon />} />
-                </Grid>
-              </Grid>
-
-              <Grid container spacing={3}>
-                <Grid size={{ xs: 12, lg: 4 }}>
-                  <Paper sx={{ borderRadius: 4, overflow: "hidden" }}>
-                    <Box
-                      sx={{
-                        p: 2.5,
-                        borderBottom: 1,
-                        borderColor: "divider",
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                      }}
-                    >
-                      <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                        Groups
-                      </Typography>
-                      <Button
-                        size="small"
-                        startIcon={<AddCircleIcon />}
-                        onClick={() => setGroupEditor({ open: true, initial: null })}
-                      >
-                        Add
-                      </Button>
-                    </Box>
-                    {filteredGroups.length === 0 ? (
-                      <Box sx={{ p: 3 }}>
-                        <Alert severity="info">No groups yet. Add one to get started.</Alert>
+                  <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                    Groups
+                  </Typography>
+                  <Button
+                    size="small"
+                    startIcon={<AddCircleIcon />}
+                    onClick={() => setGroupEditor({ open: true, initial: null })}
+                  >
+                    Add
+                  </Button>
+                </Box>
+                {filteredGroups.length === 0 ? (
+                  <Box sx={{ p: 3 }}>
+                    <Alert severity="info">No groups yet. Add one to get started.</Alert>
+                  </Box>
+                ) : (
+                  <List disablePadding>
+                    {filteredGroups.map((group, index) => (
+                      <Box key={group.id}>
+                        <ListItemButton
+                          selected={effectiveGroupId === group.id}
+                          onClick={() => setSelectedGroupId(group.id)}
+                          sx={{ py: 2 }}
+                        >
+                          <Avatar variant="rounded" sx={{ mr: 2, bgcolor: group.color, width: 42, height: 42 }}>
+                            {group.name.slice(0, 1).toUpperCase()}
+                          </Avatar>
+                          <ListItemText
+                            primary={group.name}
+                            secondary={`${v.items.filter((i) => i.groupId === group.id).length} items`}
+                          />
+                        </ListItemButton>
+                        {index < filteredGroups.length - 1 ? <Divider /> : null}
                       </Box>
-                    ) : (
-                      <List disablePadding>
-                        {filteredGroups.map((group, index) => (
-                          <Box key={group.id}>
-                            <ListItemButton
-                              selected={selectedGroupId === group.id}
-                              onClick={() => setSelectedGroupId(group.id)}
-                              sx={{ py: 2 }}
-                            >
-                              <Avatar
-                                variant="rounded"
-                                sx={{ mr: 2, bgcolor: group.color, width: 42, height: 42 }}
-                              >
-                                {group.name.slice(0, 1).toUpperCase()}
-                              </Avatar>
-                              <ListItemText
-                                primary={group.name}
-                                secondary={`${vault.items.filter((i) => i.groupId === group.id).length} items`}
-                              />
-                            </ListItemButton>
-                            {index < filteredGroups.length - 1 ? <Divider /> : null}
-                          </Box>
-                        ))}
-                      </List>
-                    )}
-                  </Paper>
-                </Grid>
+                    ))}
+                  </List>
+                )}
+              </Paper>
+            </Grid>
 
-                <Grid size={{ xs: 12, lg: 8 }}>
-                  <Card sx={{ borderRadius: 4 }}>
-                    <CardContent>
-                      {!selectedGroup ? (
-                        <Alert severity="info">Select a group to view saved items.</Alert>
-                      ) : (
-                        <Stack spacing={3}>
-                          <Stack
-                            direction={{ xs: "column", md: "row" }}
-                            spacing={2}
-                            sx={{ justifyContent: "space-between" }}
-                          >
-                            <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-                              <Avatar sx={{ bgcolor: selectedGroup.color }}>
-                                {selectedGroup.name.slice(0, 1).toUpperCase()}
-                              </Avatar>
-                              <Box>
-                                <Typography variant="h5" sx={{ fontWeight: 700 }}>
-                                  {selectedGroup.name}
-                                </Typography>
-                                <Typography color="text.secondary">
-                                  {selectedGroup.website || "No website"} • updated{" "}
-                                  {new Date(selectedGroup.updatedAt).toLocaleString()}
-                                </Typography>
-                              </Box>
-                            </Stack>
-                            <Stack direction="row" spacing={1}>
-                              <Button
-                                variant="outlined"
-                                startIcon={<EditIcon />}
-                                onClick={() =>
-                                  setGroupEditor({ open: true, initial: selectedGroup })
-                                }
-                              >
-                                Edit
-                              </Button>
-                              <Button
-                                color="error"
-                                variant="outlined"
-                                startIcon={<DeleteIcon />}
-                                onClick={() => handleDeleteGroup(selectedGroup.id)}
-                              >
-                                Delete
-                              </Button>
-                            </Stack>
-                          </Stack>
-
-                          {selectedGroup.notes ? (
-                            <Typography color="text.secondary">{selectedGroup.notes}</Typography>
-                          ) : null}
-
-                          <Divider />
-
-                          <Stack
-                            direction="row"
-                            sx={{ justifyContent: "space-between", alignItems: "center" }}
-                          >
-                            <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                              Items
+            <Grid size={{ xs: 12, lg: 8 }}>
+              <Card sx={{ borderRadius: 4 }}>
+                <CardContent>
+                  {!selectedGroup ? (
+                    <Alert severity="info">Select or create a group to view items.</Alert>
+                  ) : (
+                    <Stack spacing={3}>
+                      <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ justifyContent: "space-between" }}>
+                        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                          <Avatar sx={{ bgcolor: selectedGroup.color }}>
+                            {selectedGroup.name.slice(0, 1).toUpperCase()}
+                          </Avatar>
+                          <Box>
+                            <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                              {selectedGroup.name}
                             </Typography>
-                            <Button
-                              variant="contained"
-                              startIcon={<AddCircleIcon />}
-                              onClick={() => setItemEditor({ open: true, initial: null })}
-                            >
-                              Add item
-                            </Button>
-                          </Stack>
-
-                          <Stack spacing={2}>
-                            {selectedItems.length === 0 ? (
-                              <Alert severity="info">No items saved in this group yet.</Alert>
-                            ) : (
-                              selectedItems.map((item) => (
-                                <ItemCard
-                                  key={item.id}
-                                  item={item}
-                                  revealMap={revealMap}
-                                  onToggleReveal={(fieldId) =>
-                                    setRevealMap((current) => ({
-                                      ...current,
-                                      [fieldId]: !current[fieldId],
-                                    }))
-                                  }
-                                  onCopy={handleCopy}
-                                  onEdit={() => setItemEditor({ open: true, initial: item })}
-                                  onDelete={() => handleDeleteItem(item.id)}
-                                />
-                              ))
-                            )}
-                          </Stack>
+                            <Typography color="text.secondary">
+                              {selectedGroup.website || "No website"}
+                            </Typography>
+                          </Box>
                         </Stack>
-                      )}
-                    </CardContent>
-                  </Card>
-                </Grid>
-              </Grid>
-            </Stack>
-          </Container>
-        </>
-      )}
+                        <Stack direction="row" spacing={1}>
+                          <Button
+                            variant="outlined"
+                            startIcon={<EditIcon />}
+                            onClick={() => setGroupEditor({ open: true, initial: selectedGroup })}
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            color="error"
+                            variant="outlined"
+                            startIcon={<DeleteIcon />}
+                            onClick={async () => {
+                              if (window.confirm("Delete this group and all its items?")) {
+                                await v.removeGroup(selectedGroup.id);
+                                setToast("Group deleted.");
+                              }
+                            }}
+                          >
+                            Delete
+                          </Button>
+                        </Stack>
+                      </Stack>
 
-      <RecoveryDialog recoveryKey={recoveryKey} onClose={() => setRecoveryKey(null)} />
+                      {selectedGroup.notes ? (
+                        <Typography color="text.secondary">{selectedGroup.notes}</Typography>
+                      ) : null}
+
+                      <Divider />
+
+                      <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
+                        <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                          Items
+                        </Typography>
+                        <Button
+                          variant="contained"
+                          startIcon={<AddCircleIcon />}
+                          onClick={() => setItemEditor({ open: true, initial: null })}
+                        >
+                          Add item
+                        </Button>
+                      </Stack>
+
+                      <Stack spacing={2}>
+                        {selectedItems.length === 0 ? (
+                          <Alert severity="info">No items in this group yet.</Alert>
+                        ) : (
+                          selectedItems.map((item) => (
+                            <ItemCard
+                              key={item.id}
+                              item={item}
+                              revealMap={revealMap}
+                              onToggleReveal={(fieldId) =>
+                                setRevealMap((current) => ({ ...current, [fieldId]: !current[fieldId] }))
+                              }
+                              onCopy={handleCopy}
+                              onEdit={() => setItemEditor({ open: true, initial: toEditorItem(item) })}
+                              onDelete={async () => {
+                                await v.removeItem(item.id);
+                                setToast("Item deleted.");
+                              }}
+                            />
+                          ))
+                        )}
+                      </Stack>
+                    </Stack>
+                  )}
+                </CardContent>
+              </Card>
+            </Grid>
+          </Grid>
+        </Stack>
+      </Container>
 
       <GroupEditor
         open={groupEditor.open}
         initial={groupEditor.initial}
         onClose={() => setGroupEditor({ open: false, initial: null })}
-        onSave={handleSaveGroup}
+        onSave={async (group) => {
+          await v.saveGroup(group as CoreGroup);
+          setSelectedGroupId(group.id);
+          setToast("Group saved.");
+        }}
       />
 
       {selectedGroup ? (
@@ -544,31 +408,40 @@ function App() {
           groupId={selectedGroup.id}
           initial={itemEditor.initial}
           onClose={() => setItemEditor({ open: false, initial: null })}
-          onSave={handleSaveItem}
+          onSave={async (item) => {
+            await v.saveItem(toCoreItem(item));
+            setToast("Item saved.");
+          }}
         />
       ) : null}
 
-      {session ? (
-        <BackupDialog
-          open={backupOpen}
-          payload={vault}
-          onClose={() => setBackupOpen(false)}
-          onImported={handleImported}
-        />
-      ) : null}
+      <RecoveryPhraseDialog phrase={v.recoveryPhrase} onClose={v.clearRecoveryPhrase} />
 
-      <Dialog open={confirmResetOpen} onClose={() => setConfirmResetOpen(false)}>
-        <DialogTitle>Clear local vault data?</DialogTitle>
+      <Dialog open={newProfileOpen} onClose={() => setNewProfileOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>New profile</DialogTitle>
         <DialogContent>
-          <Typography color="text.secondary">
-            This deletes all local IndexedDB records, settings, groups, and items from this
-            browser profile. This cannot be undone.
-          </Typography>
+          <TextField
+            autoFocus
+            fullWidth
+            label="Profile name"
+            value={newProfileName}
+            onChange={(event) => setNewProfileName(event.target.value)}
+            sx={{ mt: 1 }}
+          />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirmResetOpen(false)}>Cancel</Button>
-          <Button color="error" onClick={handleDestroyVault}>
-            Delete everything
+          <Button onClick={() => setNewProfileOpen(false)}>Cancel</Button>
+          <Button
+            variant="contained"
+            disabled={!newProfileName.trim()}
+            onClick={async () => {
+              await v.addProfile(newProfileName.trim());
+              setNewProfileName("");
+              setNewProfileOpen(false);
+              setToast("Profile created.");
+            }}
+          >
+            Create
           </Button>
         </DialogActions>
       </Dialog>
@@ -584,15 +457,7 @@ function App() {
   );
 }
 
-function SummaryCard({
-  label,
-  value,
-  icon,
-}: {
-  label: string;
-  value: string;
-  icon: React.ReactNode;
-}) {
+function SummaryCard({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
   return (
     <Card sx={{ borderRadius: 4 }}>
       <CardContent>
@@ -616,7 +481,7 @@ function ItemCard({
   onEdit,
   onDelete,
 }: {
-  item: VaultItem;
+  item: CoreItem;
   revealMap: Record<string, boolean>;
   onToggleReveal: (fieldId: string) => void;
   onCopy: (value: string) => void;
@@ -626,21 +491,19 @@ function ItemCard({
   return (
     <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
       <Stack spacing={2}>
-        <Stack
-          direction={{ xs: "column", md: "row" }}
-          spacing={2}
-          sx={{ justifyContent: "space-between" }}
-        >
+        <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ justifyContent: "space-between" }}>
           <Box>
             <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
               <Typography variant="h6" sx={{ fontWeight: 700 }}>
                 {item.label}
               </Typography>
-              <Chip size="small" label={ITEM_TYPE_LABELS[item.type]} variant="outlined" />
+              <Chip
+                size="small"
+                label={ITEM_TYPE_LABELS[item.itemType as VaultItemType] ?? item.itemType}
+                variant="outlined"
+              />
             </Stack>
-            <Typography color="text.secondary">
-              {item.website || "No website"} • updated {new Date(item.updatedAt).toLocaleString()}
-            </Typography>
+            <Typography color="text.secondary">{item.website || "No website"}</Typography>
           </Box>
           <Stack direction="row" spacing={0.5}>
             <IconButton aria-label="Edit item" onClick={onEdit}>
@@ -671,11 +534,7 @@ function ItemCard({
                       </Button>
                     ) : null}
                     {field.value ? (
-                      <IconButton
-                        aria-label={`Copy ${field.key}`}
-                        size="small"
-                        onClick={() => onCopy(field.value)}
-                      >
+                      <IconButton aria-label={`Copy ${field.key}`} size="small" onClick={() => onCopy(field.value)}>
                         <ContentCopyIcon fontSize="inherit" />
                       </IconButton>
                     ) : null}

@@ -154,6 +154,36 @@ pub fn unwrap_local(master_password: &str, wrapped: &LocalWrapped) -> Result<Vec
     aead_decrypt(&dk, &blob, AAD_LOCAL)
 }
 
+/// Wrap the root key material (RMK || account seed) under the master password
+/// for daily per-device unlock. Changing the password only re-wraps this copy;
+/// the underlying data keys are untouched.
+pub fn wrap_roots_local(roots: &RootKeys, master_password: &str) -> Result<LocalWrapped, CoreError> {
+    let mut secret = [0u8; 2 * KEY_LEN];
+    secret[..KEY_LEN].copy_from_slice(&roots.rmk);
+    secret[KEY_LEN..].copy_from_slice(&roots.account_seed);
+    let wrapped = wrap_local(master_password, &secret);
+    secret.zeroize();
+    wrapped
+}
+
+/// Reconstruct the root keys from a locally-wrapped copy using the master password.
+pub fn unwrap_roots_local(
+    master_password: &str,
+    wrapped: &LocalWrapped,
+) -> Result<RootKeys, CoreError> {
+    let mut bytes = unwrap_local(master_password, wrapped)?;
+    if bytes.len() != 2 * KEY_LEN {
+        bytes.zeroize();
+        return Err(CoreError::Decryption);
+    }
+    let mut rmk = [0u8; KEY_LEN];
+    let mut account_seed = [0u8; KEY_LEN];
+    rmk.copy_from_slice(&bytes[..KEY_LEN]);
+    account_seed.copy_from_slice(&bytes[KEY_LEN..]);
+    bytes.zeroize();
+    Ok(RootKeys { account_seed, rmk })
+}
+
 // --- Device pairing (QR) ----------------------------------------------------
 
 /// Payload transferred during QR pairing. The recovery phrase is NEVER included.
