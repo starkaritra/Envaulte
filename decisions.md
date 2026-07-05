@@ -251,3 +251,44 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
 - Consequences: 11 integration tests pass (derive/recover/wrap/unwrap/pair round-trips). Crate
   emits `cdylib` too, ready for the later WASM build. `target/` git-ignored; `Cargo.lock` committed.
 - Links: core/, rust-toolchain.toml, core/tests/keys.rs
+
+## [EV-014] Switch Rust toolchain to MSVC (supersedes the GNU pin in EV-013)
+- Date: 2026-07-05
+- Status: accepted
+- Context: Adding Automerge (slice 1) pulled `getrandom 0.4`, whose windows-gnu build needs a full
+  MinGW binutils (dlltool + assembler) to generate a Windows import library. The bundled
+  `rust-mingw` is minimal and lacks the assembler, so the GNU toolchain could not compile the
+  dependency graph.
+- Options considered:
+  - Install full MinGW-w64 binutils (MSYS2) — lighter, keeps GNU; con: extra PATH plumbing, and
+    Tauri's Windows shell prefers MSVC anyway.
+  - Install VS Build Tools (MSVC + Windows SDK) — Rust's default Windows target and Tauri's
+    recommended toolchain; con: multi-GB one-time install.
+- Decision: Install VS Build Tools with the VCTools workload and pin
+  `stable-x86_64-pc-windows-msvc` in `rust-toolchain.toml`.
+- Rationale: MSVC is the strategic one-time cost — it's needed later for the Tauri Windows desktop
+  shell and eliminates the MinGW binutils rabbit hole.
+- Consequences: Full dependency graph (Automerge, ed25519, aes-gcm, argon2, bip39) compiles; all
+  17 core tests pass under MSVC.
+- Links: rust-toolchain.toml, EV-013
+
+## [EV-015] Vault data model + Automerge CRDT store (v3 slice 1)
+- Date: 2026-07-05
+- Status: accepted
+- Context: Need the Profile/Group/Item model in Rust and a per-profile CRDT document whose encrypted
+  change-log is the unit of sync (EV-009/EV-011).
+- Decision:
+  - `model.rs`: `ProfileDoc { name, groups: Map<id,Group>, items: Map<id,Item>, updated_at }`
+    reconcilable via autosurgeon. Collections are keyed maps (not vectors) so concurrent
+    inserts/removes merge without positional collisions. `item_type` kept as a string for schema
+    stability. Mirrors the v2 TS model 1:1 for migration.
+  - `store.rs`: `ProfileStore` wraps an `automerge::AutoCommit`. Each mutation reconciles the
+    hydrated struct back into the doc, extracts just the new changes (`get_changes(heads_before)`),
+    and returns them AES-256-GCM-encrypted under the profile DEK (AAD = `envaulte:change:<id>`).
+    `load` rebuilds from blobs (order-independent); `apply_encrypted_change` merges a peer's blob.
+- Rationale: Keyed-map CRDT + encrypted-op-log gives conflict-free multi-device sync while the
+  server only ever sees opaque ciphertext.
+- Consequences: 6 store tests pass incl. reload-from-blobs, wrong-DEK rejection, profile-id AAD
+  binding, cascade delete, and conflict-free concurrent merge. Uses `AutoCommit` (autosurgeon's
+  `reconcile` requires it); the first `create` reconciles directly (empty doc can't be hydrated).
+- Links: core/src/model.rs, core/src/store.rs, core/tests/store.rs, EV-009, EV-011
