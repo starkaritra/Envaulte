@@ -127,3 +127,127 @@ create failures surface the real error instead of "wrong password".
 - Consequences: Verified end-to-end with a Playwright create-vault smoke test (`npm run smoke`)
 that asserts the recovery dialog appears and no CSP/WASM console violations occur.
 - Links: index.html, src/App.tsx (handleUnlock error surfacing), scripts/smoke-create.mjs
+
+## [EV-009] Architectural pivot to a Rust-core, multi-frontend, zero-knowledge-sync platform (v3)
+- Date: 2026-07-05
+- Status: accepted
+- Context: Owner needs a lightweight app for BOTH desktop and mobile, with profiles whose secrets
+  are created on one device and seen on the other. The v2 design (React + IndexedDB, pure local)
+  cannot share data across devices — IndexedDB is per-device — and React-only doesn't package
+  cleanly to mobile. Owner is open to a total pivot away from React/IndexedDB.
+- Options considered:
+  - A — Rust core + Tauri 2 (desktop+mobile) + WASM PWA, E2E zero-knowledge CRDT sync. Pros: one
+    logic core reused across all faces, tiny binaries, keeps the React UI, standout privacy story.
+    Cons: introduces Rust + a backend + more moving parts.
+  - B — Flutter single codebase + Supabase E2E sync. Pros: fast polished mobile, owner knows
+    Flutter/Supabase (Convo). Cons: discards React work, reimplements crypto.
+  - C — Keep React as an installable PWA + sync via the user's own cloud (Drive/Dropbox). Pros:
+    truly $0, no backend of ours. Cons: coarse whole-file sync, OAuth friction, weak native feel.
+- Decision: Option A.
+  - Workspace: `core/` (Rust: crypto + model + CRDT + sync client), `core-wasm/` (wasm-pack build),
+    `app/` (shared React UI), `shells/desktop` + `shells/mobile` (Tauri 2), `server/` (zero-knowledge
+    blob relay).
+  - Data model: `Profile -> Group -> Item`; each profile is its own CRDT document with its own data
+    key (independently unlockable/shareable).
+  - Storage at rest: SQLCipher (native) / encrypted IndexedDB (web) — both store only encrypted
+    CRDT change-logs.
+  - Sync: encrypted op-log. CRDT changes are AES-GCM-encrypted with the profile key and pushed as
+    opaque blobs; peers pull, decrypt locally, and merge conflict-free. Server sees only ciphertext.
+  - Onboarding: QR device-pairing (credentials encrypted under a short PIN shown on the source device).
+  - Unlock: master password OR device biometric/passkey (key held in OS keychain).
+  - Migration: the existing v2 IndexedDB vault imports as the "Default" profile on first launch.
+- Rationale: Reuses the React investment and existing Argon2id/AES-GCM design, gives genuinely
+  lightweight desktop+mobile from one core, and the zero-knowledge sync is the strongest portfolio
+  piece (privacy-first edge, Rust/WASM).
+- Consequences: Adds Rust toolchain, a CRDT dependency, and a $0 backend. CRDT library and backend
+  provider are the next decisions (EV-011). This supersedes the "pure local-only" framing of v2 but
+  NOT its crypto primitives, which are carried into the Rust core.
+- Links: README.md (v2), architecture.md, plan.md
+
+## [EV-010] Zero-knowledge account identity + recovery model
+- Date: 2026-07-05
+- Status: accepted
+- Context: Cross-device sync needs an account to group a user's encrypted blobs, but recovery in a
+  zero-knowledge system splits into two layers: (1) account ACCESS (authenticate + download
+  ciphertext) and (2) data DECRYPTION. The server can assist layer 1 only; layer 2 always requires
+  an off-device secret and is therefore identical across all account models.
+- Options considered:
+  - PII-free keypair account + BIP39 recovery phrase — pro: no PII/email, one phrase derives BOTH
+    the account identity key and the root data key, cross-platform, no server in recovery; con:
+    lose all devices AND the phrase => unrecoverable (unavoidable for true zero-knowledge).
+  - Email + password — pro: familiar reset UX; con: adds PII + attack surface, and email reset
+    recovers only the account, never the data — a false sense of recovery.
+  - Passkey/WebAuthn identity — pro: phishing-resistant; con: cross-ecosystem recovery is rough,
+    data-layer recovery still needed.
+- Decision: PII-free key-based account. On first run generate an Ed25519 keypair (the account IS
+  the keypair; backend auth = signed challenge, no email/password server-side). A BIP39-style
+  recovery phrase deterministically derives both the account identity key and the root data key.
+  Any still-paired device can reset the master password and provision new devices, covering the
+  common case; the phrase covers the all-devices-lost case.
+- Rationale: Strictly better privacy than email with equal data-loss safety; unifies both recovery
+  layers into a single transcribable, checksummed artifact with zero server involvement.
+- Consequences: Replaces the v2 hex recovery key with a word phrase (migration provides one on
+  upgrade). Future: Shamir social recovery (K-of-N shares) and emergency/dead-man's access.
+- Links: EV-009, architecture.md, plan.md
+
+## [EV-011] CRDT library = Automerge; backend = Cloudflare Workers + D1/R2
+- Date: 2026-07-05
+- Status: accepted
+- Context: v3 (EV-009) needs a conflict-free merge engine in the Rust core and a $0 zero-knowledge
+  blob relay.
+- Options considered:
+  - CRDT: Automerge (mature, Rust-native, JSON-like doc maps onto Profile/Group/Item; heavier per
+    change) vs Loro (faster, smaller encoding, newer/less battle-tested).
+  - Backend: Cloudflare Workers + D1 + R2 (generous $0, edge, ideal for a dumb ciphertext store,
+    no cold starts) vs Supabase (familiar, but its auth wants email/PII, fighting EV-010).
+- Decision: Automerge + Cloudflare Workers/D1/R2.
+- Rationale: Automerge is the defensible, well-documented choice whose document model matches our
+  data tree; Cloudflare matches the "server is a dumb encrypted-blob store" design and the PII-free
+  account model far better than Supabase's account machinery.
+- Consequences: Sync protocol = per-profile encrypted Automerge change blobs stored/fetched by
+  (accountPubKey, profileId, changeHash). Loro remains a documented fallback if Automerge byte-size
+  becomes a problem.
+- Links: EV-009, EV-010, plan.md
+
+## [EV-012] Key hierarchy (envelope encryption + deterministic recovery)
+- Date: 2026-07-05
+- Status: accepted
+- Context: v3 needs a concrete key hierarchy that supports per-device unlock, per-profile sharing,
+  zero-knowledge sync, and the EV-010 recovery model.
+- Decision:
+  - Recovery phrase (BIP39, 24 words) is the cold root. Its seed, via HKDF with distinct info
+    labels, derives (a) the Account Ed25519 keypair (backend auth by signed challenge) and (b) the
+    Root Master Key (RMK, 256-bit). RMK never leaves the device.
+  - RMK wraps a random per-profile Data Encryption Key (DEK). Each profile's Automerge change-log
+    is encrypted with its DEK (AES-256-GCM).
+  - Daily unlock: master password -> Argon2id -> Device Unlock Key wraps a local copy of {RMK,
+    account key}; or biometric releases the local RMK via the OS keychain. Changing the master
+    password re-wraps the local copy only (no data re-encryption, no peer impact).
+  - Device pairing: a QR carries {RMK, account keypair} encrypted under a short PIN shown on the
+    source device. The recovery phrase is never transmitted during pairing (stays cold).
+  - Sync/server: stores only {accountPubKey, profileId, changeHash -> encrypted blob}.
+- Rationale: Standard KMS-style root->DEK envelope encryption fused with deterministic derivation;
+  enables password change, per-profile sharing, and per-profile key rotation without touching
+  other profiles, while keeping the server zero-knowledge.
+- Consequences: RMK is deterministic from the phrase, so rotating the RMK itself needs a new phrase;
+  profile-level DEK rotation covers realistic compromise cases (accepted prototype trade-off).
+- Links: EV-009, EV-010, EV-011, plan.md
+
+## [EV-013] Rust core built + toolchain: GNU on Windows for the platform-agnostic core
+- Date: 2026-07-05
+- Status: accepted
+- Context: First v3 slice — the `core/` crate implementing EV-012. No Visual Studio was installed,
+  so the default MSVC target failed at link (`link.exe` not found).
+- Options considered:
+  - Install VS Build Tools + MSVC — pro: Tauri's preferred Windows target; con: multi-GB install,
+    slow, unnecessary for a platform-agnostic library.
+  - Use Rust's GNU toolchain (`stable-x86_64-pc-windows-gnu`, bundles `rust-mingw` linker) — pro:
+    lightweight, self-contained, builds/tests pure-Rust crates fine; con: for the eventual Windows
+    Tauri *shell*, MSVC is still recommended (WebView2).
+- Decision: Pin the GNU toolchain via `rust-toolchain.toml` for now; the core crate is
+  platform-agnostic and its tests are valid under GNU. Revisit MSVC when scaffolding the Windows
+  desktop shell.
+- Rationale: Unblocks the core slice at $0 without a heavy VS install.
+- Consequences: 11 integration tests pass (derive/recover/wrap/unwrap/pair round-trips). Crate
+  emits `cdylib` too, ready for the later WASM build. `target/` git-ignored; `Cargo.lock` committed.
+- Links: core/, rust-toolchain.toml, core/tests/keys.rs
