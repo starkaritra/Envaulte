@@ -292,3 +292,25 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   binding, cascade delete, and conflict-free concurrent merge. Uses `AutoCommit` (autosurgeon's
   `reconcile` requires it); the first `create` reconciles directly (empty doc can't be hydrated).
 - Links: core/src/model.rs, core/src/store.rs, core/tests/store.rs, EV-009, EV-011
+
+## [EV-016] WASM build + JS/TS adapter (v3 slice 2)
+- Date: 2026-07-05
+- Status: accepted
+- Context: The React/PWA frontend must run on the same Rust core as the Tauri shells (EV-009), so the
+  core is compiled to WebAssembly and exposed to JS.
+- Decision:
+  - `core-wasm/` crate: `wasm-bindgen` bindings exposing `generateRecoveryPhrase` and a `Vault`
+    handle (fromPhrase, accountPublicKeyHex, create/openProfile, upsert/delete group/item,
+    applyChange, snapshot). Blobs cross as base64 strings; domain objects as JSON.
+  - Built with `wasm-pack` (bundler target for Vite, nodejs target for Node smoke tests).
+  - wasm32 randomness wired up: `.cargo/config.toml` sets `getrandom_backend="wasm_js"`;
+    core-wasm enables getrandom 0.2 `js`, getrandom 0.4 `wasm_js`, and uuid `js`.
+  - `src/lib/core.ts`: typed TS adapter (`Core` class) — the single seam between UI and core.
+  - Vite: `vite-plugin-wasm` + `vite-plugin-top-level-await`, build target `esnext`.
+  - Generated `pkg`/`pkg-node` are git-ignored; regenerate with `npm run build:wasm`.
+- Rationale: One Rust logic core, identical behavior across web + desktop + mobile.
+- Consequences: Verified end-to-end — Node smoke (`smoke:core`) and in-browser via Vite dev
+  (`smoke:core:web`, Playwright) both PASS, including cross-device conflict-free merge, under the
+  strict CSP with no wasm errors. A dev-only self-check in `main.tsx` logs core health on boot.
+  Fresh clones must run `npm run build:wasm` before `npm run dev|build`.
+- Links: core-wasm/, src/lib/core.ts, vite.config.ts, .cargo/config.toml, scripts/smoke-wasm.cjs

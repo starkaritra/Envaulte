@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core"]
+members = ["core", "core-wasm"]
 
 # Shared release profile: small, fast binaries suitable for Tauri + WASM.
 [profile.release]

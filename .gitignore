@@ -8,6 +8,10 @@ dist
 target
 Cargo.lock.orig
 
+# Generated WASM packages (run `npm run build:wasm`)
+core-wasm/pkg
+core-wasm/pkg-node
+
 # TypeScript incremental build cache
 *.tsbuildinfo
 

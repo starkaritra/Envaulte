@@ -1,0 +1,120 @@
+// TypeScript adapter over the Rust `envaulte-core` WASM module.
+//
+// This is the single seam between the React UI and the Rust core: the UI never
+// touches crypto or the CRDT directly, it goes through these typed helpers. The
+// same core also drives the Tauri desktop/mobile shells, so behavior is
+// identical across every frontend.
+
+import { Vault, generateRecoveryPhrase } from "../../core-wasm/pkg/envaulte_core_wasm.js";
+
+// --- Types mirroring the Rust model (serde snake_case field names) ---
+
+export type Field = { key: string; value: string; secret: boolean };
+
+export type Group = {
+  id: string;
+  name: string;
+  website: string;
+  color: string;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Item = {
+  id: string;
+  group_id: string;
+  item_type: "login" | "card" | "bankAccount" | "pin" | "secureNote" | "identity";
+  label: string;
+  fields: Field[];
+  website: string;
+  notes: string;
+  favorite: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ProfileDoc = {
+  name: string;
+  groups: Record<string, Group>;
+  items: Record<string, Item>;
+  updated_at: string;
+};
+
+export type WrappedDek = { profile_id: string; blob: string };
+
+/** Result of creating a profile: the wrapped DEK to persist + the initial change blob. */
+export type CreateProfileResult = { wrappedDek: WrappedDek; blob: string };
+
+export { generateRecoveryPhrase };
+
+/**
+ * Typed wrapper around one unlocked session's `Vault`. Blobs are base64
+ * strings; domain objects are plain JS objects (JSON across the boundary).
+ */
+export class Core {
+  private constructor(private readonly vault: Vault) {}
+
+  static fromPhrase(phrase: string, passphrase = ""): Core {
+    return new Core(Vault.fromPhrase(phrase, passphrase));
+  }
+
+  accountPublicKeyHex(): string {
+    return this.vault.accountPublicKeyHex();
+  }
+
+  createProfile(profileId: string, name: string): CreateProfileResult {
+    return JSON.parse(this.vault.createProfile(profileId, name)) as CreateProfileResult;
+  }
+
+  openProfile(wrappedDek: WrappedDek, blobs: string[]): void {
+    this.vault.openProfile(JSON.stringify(wrappedDek), blobs);
+  }
+
+  upsertGroup(profileId: string, group: Group): string {
+    return this.vault.upsertGroup(profileId, JSON.stringify(group));
+  }
+
+  upsertItem(profileId: string, item: Item): string {
+    return this.vault.upsertItem(profileId, JSON.stringify(item));
+  }
+
+  deleteGroup(profileId: string, groupId: string): string {
+    return this.vault.deleteGroup(profileId, groupId);
+  }
+
+  deleteItem(profileId: string, itemId: string): string {
+    return this.vault.deleteItem(profileId, itemId);
+  }
+
+  applyChange(profileId: string, blob: string): void {
+    this.vault.applyChange(profileId, blob);
+  }
+
+  snapshot(profileId: string): ProfileDoc {
+    return JSON.parse(this.vault.snapshot(profileId)) as ProfileDoc;
+  }
+}
+
+/**
+ * Dev-only boot-time integrity check: proves the WASM core loaded and the full
+ * create -> edit -> reopen round-trip works in the browser. No-op in production.
+ */
+export function coreSelfCheck(): boolean {
+  const phrase = generateRecoveryPhrase();
+  const a = Core.fromPhrase(phrase);
+  const { wrappedDek, blob } = a.createProfile("selfcheck", "Self check");
+  const groupBlob = a.upsertGroup("selfcheck", {
+    id: "g",
+    name: "G",
+    website: "",
+    color: "#000",
+    notes: "",
+    created_at: "t",
+    updated_at: "t",
+  });
+  const b = Core.fromPhrase(phrase);
+  b.openProfile(wrappedDek, [blob, groupBlob]);
+  const snap = b.snapshot("selfcheck");
+  return snap.name === "Self check" && Object.keys(snap.groups).length === 1;
+}

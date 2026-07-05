@@ -9,7 +9,12 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "smoke": "node scripts/smoke-create.mjs"
+    "smoke": "node scripts/smoke-create.mjs",
+    "build:wasm": "wasm-pack build core-wasm --target bundler --out-dir pkg",
+    "build:wasm:node": "wasm-pack build core-wasm --target nodejs --out-dir pkg-node --dev",
+    "test:core": "cargo test -p envaulte-core",
+    "smoke:core": "node scripts/smoke-wasm.cjs",
+    "smoke:core:web": "node scripts/smoke-core-web.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -28,6 +33,8 @@
     "playwright": "^1.61.1",
     "typescript": "^5.5.4",
     "vite": "^5.4.2",
+    "vite-plugin-top-level-await": "^1.6.0",
+    "vite-plugin-wasm": "^3.6.0",
     "vitest": "^2.1.9"
   }
 }
