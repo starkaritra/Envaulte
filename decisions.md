@@ -108,3 +108,22 @@ changes the title/status. Prefix: `EV-NNN`.
   Owner must (a) rewrite history to purge it and (b) rotate by resetting the master password /
   recreating the recovery key. Flagged for owner action.
 - Links: .gitignore, commit "chore(security): untrack leaked .env..."
+
+## [EV-008] CSP must allow 'wasm-unsafe-eval' for Argon2id
+- Date: 2026-07-05
+- Status: accepted
+- Context: After adding a strict `<meta>` CSP (EV-005), vault creation failed with a generic
+"Unable to unlock". Root cause: `hash-wasm` instantiates Argon2id via `WebAssembly.instantiate`
+on an embedded binary, and browsers block WASM compilation unless the CSP `script-src` grants
+`'wasm-unsafe-eval'` (or the broader `'unsafe-eval'`).
+- Options considered:
+- Drop the CSP — con: reopens XSS exposure, unacceptable for a vault.
+- Add `'unsafe-eval'` — pro: works; con: also enables `eval()`, far too broad.
+- Add `'wasm-unsafe-eval'` — pro: enables WASM compilation only, minimal grant.
+- Decision: Add `'wasm-unsafe-eval'` to `script-src`. Also removed `frame-ancestors` from the meta
+CSP (ignored there; belongs in an HTTP header for a future deployment/Tauri build) and made
+create failures surface the real error instead of "wrong password".
+- Rationale: Keeps the strict CSP while unblocking the memory-hard KDF.
+- Consequences: Verified end-to-end with a Playwright create-vault smoke test (`npm run smoke`)
+that asserts the recovery dialog appears and no CSP/WASM console violations occur.
+- Links: index.html, src/App.tsx (handleUnlock error surfacing), scripts/smoke-create.mjs

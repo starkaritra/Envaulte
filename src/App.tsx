@@ -160,7 +160,13 @@ function App() {
       await initializeMeta();
     } catch (error) {
       console.error(error);
-      showToast("Unable to unlock. Check your master password.");
+      const detail = error instanceof Error ? error.message : String(error);
+      // On create, a failure is not a wrong password — surface the real cause.
+      showToast(
+        hasVault
+          ? "Unable to unlock. Check your master password."
+          : `Vault creation failed: ${detail}`
+      );
     }
   }
 
