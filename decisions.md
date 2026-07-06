@@ -466,3 +466,47 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   vault is standard). Adding a brand = add one named import + one map entry.
 - Links: src/lib/brandIcons.ts, src/components/BrandTile.tsx, src/App.tsx, src/components/ModePicker.tsx,
   src/lib/catalog.ts (comment)
+
+## [EV-023] Productize v3: public release on desktop + Android with rolling updates
+- Date: 2026-07-06
+- Status: proposed (to be picked up later — recorded as the next-steps plan; not yet started)
+- Context: Owner wants to use Envaulte as a real product: build an Android app, publish a public
+  release, and ship rolling updates/fixes. This is a strategic direction spanning security, mobile,
+  distribution, and CI. Recorded now so we can resume with a clear plan; see ROADMAP.md for the
+  phased breakdown.
+- Key facts that shape the plan:
+  - The GitHub repo `starkaritra/Envaulte` is **already PUBLIC**, and the EV-007 leaked recovery
+    key is **still in history** (initial commit `cf325b6`) — i.e. exposed right now. Purging +
+    rotating is the #1 blocker (P0.1), urgent independent of the release.
+  - No LICENSE exists yet (blocks legitimate public use).
+  - Tauri 2 mobile entry point is already wired (`#[cfg_attr(mobile, tauri::mobile_entry_point)]`),
+    so Android is feasible via `tauri android` without an architecture change.
+  - The app reuses one Rust core + one web UI across web/desktop/mobile (EV-009/019), so Android
+    inherits all logic; the main mobile risks are WebView WASM/Argon2id performance and a
+    desktop-first UI needing a responsive pass.
+- Options considered (distribution + updates):
+  - Google Play only — pro: trusted, automatic updates; con: $25 account, review, privacy-policy
+    requirement, slower iteration.
+  - GitHub Releases (APK + Tauri desktop updater) + in-app update check — pro: fast rolling
+    updates we fully control, $0; con: sideloading friction on Android, we build the updater flow.
+  - PWA (Cloudflare Pages/GitHub Pages) — pro: instant updates, installable, $0; con: not a native
+    store presence; still local-first.
+  - Ship sync in v1 vs local-only first — local-only minimizes blast radius and ops burden.
+- Decision (proposed, recommended path): phase the work security-first.
+  - Phase 0 blockers: purge+rotate the leaked key, add a LICENSE, fix the final app identifier
+    (one-way door for Play), publish a threat model/SECURITY.md.
+  - Phase 1: Android via Tauri 2 mobile (toolchain → init → WebView/Argon2id validation → mobile
+    responsive pass → signing → build).
+  - Phase 2: keep v1 **local-only**; deploy the Cloudflare sync backend as a fast-follow.
+  - Phase 3: rolling updates via Tauri updater (desktop) + Play/GitHub-Releases (Android), optional
+    PWA channel; semver, tag-driven.
+  - Phase 4: GitHub Actions release automation (build+sign+publish on tag).
+  - Phase 5: product polish (onboarding, a11y, privacy policy, support).
+- Rationale: front-loads the exposed-secret and one-way-door risks; reuses the existing single-core
+  architecture so Android is mostly toolchain + UX, not a rewrite; separates the risky sync ops from
+  the v1 launch.
+- Consequences / open decisions (resolve on pickup): license choice; final app identifier; sync in
+  v1 or not; distribution channels; per-platform update mechanism; Argon2id params on mobile. None
+  are started yet — this ADR only records the plan.
+- Links: ROADMAP.md (phased plan), EV-007 (leaked key), EV-009/018/019 (architecture, sync, desktop),
+  EV-002 (per-packet KDF params — enables a lighter mobile Argon2 profile)
