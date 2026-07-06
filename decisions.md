@@ -416,3 +416,53 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   Android is a follow-up slice, iOS needs macOS).
 - Links: src/theme.ts, src/ThemeModeProvider.tsx, src/lib/catalog.ts, src/components/ModePicker.tsx,
   src/components/Monogram.tsx, src/App.tsx, scripts/smoke-modes.mjs
+
+## [EV-021] Frontend polish pass: framer-motion + sonner + lucide + glass design system
+- Date: 2026-07-06
+- Status: accepted
+- Context: Owner wanted a much more polished, modern app look using popular libraries. The v3 UI
+  worked but was fairly stock Material: static (no motion), Material icons, a plain Snackbar, and
+  "Inter" was named in the theme but never actually loaded (CSP blocks external fonts, no @fontsource).
+- Options considered:
+  - Rewrite on Tailwind + shadcn/ui — pro: trendiest look; con: full rewrite of every component,
+    Tailwind/MUI coexistence churn, high risk/slow. Wrong for the time-box.
+  - Elevate the existing MUI stack with polish libraries — pro: reuses all components + the 644-line
+    shell, low risk, fast; con: ceiling is "great MUI app," not fully bespoke.
+- Decision: Elevate MUI. Add framer-motion (entrance + stagger + spring micro-interactions), sonner
+  (modern stacked toasts, replacing MUI Snackbar), lucide-react (icon set, replacing @mui/icons),
+  and @fontsource-variable/inter (offline Inter, CSP-safe). Rebuild theme.ts as a glassy design
+  system (layered radial gradients, backdrop-blur glass surfaces, colored glow shadows, gradient
+  primary buttons, custom scrollbars). No CSP change needed (style-src already allows 'unsafe-inline').
+- Rationale: Motion + a bundled real font + a glass system are the biggest perceived-polish levers
+  at the lowest blast radius; keeps the app $0, offline, no-network.
+- Consequences: MUI icons dependency stays installed but is superseded by lucide in touched files.
+  Verified by build + desktop run. Editors (Group/Item) lightly restyled via theme, not rewritten.
+- Links: src/theme.ts, src/lib/motion.ts, src/main.tsx, src/App.tsx, src/components/AuthScreen.tsx,
+  src/components/ModePicker.tsx, src/components/Monogram.tsx
+
+## [EV-022] Real brand logos, bundled offline (simple-icons) with monogram fallback
+- Date: 2026-07-06
+- Status: accepted (revisits EV-020)
+- Context: Owner asked to show the "actual icons" (real brand logos) instead of monogram initials.
+  EV-020 had deliberately used monograms to avoid leaking which banks/sites a user stores and to
+  stay copyright-safe. The north-star (README) is local-first with ZERO network calls.
+- Options considered:
+  - Fetch favicons/logos at runtime (Google favicon, Clearbit) — pro: full coverage, no bundle
+    cost; con: BREAKS the no-network guarantee and every request leaks which brands you store to a
+    third party. Rejected — defeats the app's core privacy promise.
+  - Bundle logos offline via simple-icons — pro: real recognizable logos, 100% offline/no-leak,
+    tree-shaken so only used icons ship; con: some brands removed from simple-icons over trademark
+    (coverage gaps), adds a little bundle size, trademarks remain owners'.
+  - Keep monograms only — pro: zero change; con: doesn't meet the request.
+- Decision: Bundle offline via simple-icons. `lib/brandIcons.ts` named-imports only the 23 covered
+  brands (Vite tree-shakes the rest). `components/BrandTile.tsx` renders the real SVG logo on a
+  brand-colored gradient tile when available, else delegates to `Monogram`. Wired into the group
+  list, group header, and mode-picker preset grid.
+- Rationale: Gets real logos WITHOUT compromising the zero-network / no-leak guarantee that is the
+  whole point of the app. Monogram fallback keeps unknown/regional brands (SBI, Kotak, Citi, and
+  the trademark-removed Microsoft/Amazon/LinkedIn/Slack) looking consistent.
+- Consequences: +~26 kB to the main JS chunk (framer-motion + 23 icon paths); build green. simple-
+  icons logos are CC0 but brand trademarks remain their owners' (nominative use in a personal
+  vault is standard). Adding a brand = add one named import + one map entry.
+- Links: src/lib/brandIcons.ts, src/components/BrandTile.tsx, src/App.tsx, src/components/ModePicker.tsx,
+  src/lib/catalog.ts (comment)

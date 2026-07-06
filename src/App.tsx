@@ -2,10 +2,8 @@ import { useMemo, useState } from "react";
 import {
   Alert,
   AppBar,
-  Avatar,
   Box,
   Button,
-  Card,
   CardContent,
   Chip,
   CircularProgress,
@@ -22,37 +20,50 @@ import {
   ListItemButton,
   ListItemText,
   MenuItem,
-  Paper,
-  Snackbar,
   Stack,
   TextField,
   Toolbar,
+  Tooltip,
   Typography,
 } from "@mui/material";
-import SearchIcon from "@mui/icons-material/Search";
-import LockIcon from "@mui/icons-material/Lock";
-import LogoutIcon from "@mui/icons-material/Logout";
-import DeleteIcon from "@mui/icons-material/Delete";
-import AddCircleIcon from "@mui/icons-material/AddCircle";
-import EditIcon from "@mui/icons-material/Edit";
-import ContentCopyIcon from "@mui/icons-material/ContentCopy";
-import SyncIcon from "@mui/icons-material/Sync";
-import KeyOutlinedIcon from "@mui/icons-material/KeyOutlined";
-import AccountBalanceOutlinedIcon from "@mui/icons-material/AccountBalanceOutlined";
-import PeopleOutlineIcon from "@mui/icons-material/PeopleAltOutlined";
-import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
-import DarkModeOutlinedIcon from "@mui/icons-material/DarkModeOutlined";
+import { AnimatePresence } from "framer-motion";
+import { toast } from "sonner";
+import {
+  Search,
+  LogOut,
+  Trash2,
+  Plus,
+  Pencil,
+  Copy,
+  RefreshCw,
+  Eye,
+  EyeOff,
+  Sun,
+  Moon,
+  Users,
+  KeyRound,
+  Landmark,
+  ShieldCheck,
+} from "lucide-react";
 import { AuthScreen } from "./components/AuthScreen";
 import { GroupEditor } from "./components/GroupEditor";
 import { ItemEditor } from "./components/ItemEditor";
 import { ModePicker } from "./components/ModePicker";
-import { Monogram } from "./components/Monogram";
+import { BrandTile } from "./components/BrandTile";
 import { RecoveryPhraseDialog } from "./components/RecoveryPhraseDialog";
 import { useVault } from "./hooks/useVault";
 import { useAutoLock } from "./hooks/useAutoLock";
 import { useThemeMode } from "./ThemeModeProvider";
 import { copyWithAutoClear } from "./lib/security";
 import { ITEM_TYPE_LABELS } from "./lib/itemTypes";
+import {
+  MotionBox,
+  MotionCard,
+  MotionPaper,
+  stagger,
+  staggerItem,
+  spring,
+} from "./lib/motion";
 import type { CatalogMode, CatalogPreset } from "./lib/catalog";
 import type { Group as CoreGroup, Item as CoreItem } from "./lib/core";
 import type { VaultGroup, VaultItem, VaultItemType } from "./types";
@@ -71,7 +82,6 @@ function App() {
   const v = useVault();
   const [search, setSearch] = useState("");
   const [selectedGroupId, setSelectedGroupId] = useState("");
-  const [toast, setToast] = useState("");
   const [revealMap, setRevealMap] = useState<Record<string, boolean>>({});
   const [confirmDestroy, setConfirmDestroy] = useState(false);
   const [groupEditor, setGroupEditor] = useState<{ open: boolean; initial: VaultGroup | null }>({
@@ -119,9 +129,9 @@ function App() {
   async function handleCopy(value: string) {
     try {
       await copyWithAutoClear(value);
-      setToast("Copied. Clipboard clears in 20s.");
+      toast.success("Copied", { description: "Clipboard clears in 20 seconds." });
     } catch {
-      setToast("Copy failed.");
+      toast.error("Copy failed");
     }
   }
 
@@ -214,25 +224,36 @@ function App() {
   return (
     <>
       <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: 1, borderColor: "divider" }}>
-        <Toolbar sx={{ justifyContent: "space-between", gap: 2, flexWrap: "wrap" }}>
-          <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
-            <Avatar sx={{ bgcolor: "primary.main" }}>
-              <LockIcon />
-            </Avatar>
+        <Toolbar sx={{ justifyContent: "space-between", gap: 2, flexWrap: "wrap", py: 1 }}>
+          <Stack direction="row" spacing={1.75} sx={{ alignItems: "center" }}>
+            <Box
+              sx={{
+                width: 42,
+                height: 42,
+                borderRadius: 2.5,
+                display: "grid",
+                placeItems: "center",
+                color: "#fff",
+                background: (t) =>
+                  `linear-gradient(135deg, ${t.palette.primary.main}, ${t.palette.secondary.main})`,
+                boxShadow: (t) => `0 8px 22px -8px ${t.palette.primary.main}`,
+              }}
+            >
+              <ShieldCheck size={24} strokeWidth={2.2} />
+            </Box>
             <Box>
-              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+              <Typography variant="h6" sx={{ lineHeight: 1.1 }}>
                 Envaulte
               </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Local encrypted vault · Argon2id + AES-GCM · Rust core
+              <Typography variant="caption" color="text.secondary">
+                Argon2id + AES-GCM · Rust core
               </Typography>
             </Box>
           </Stack>
-          <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+          <Stack direction="row" spacing={1.25} sx={{ alignItems: "center" }}>
             <TextField
               select
               size="small"
-              label="Profile"
               value={v.activeProfileId}
               onChange={(event) => {
                 if (event.target.value === "__add__") {
@@ -241,12 +262,12 @@ function App() {
                 }
                 v.switchProfile(event.target.value);
               }}
-              sx={{ minWidth: 180 }}
+              sx={{ minWidth: 170 }}
               slotProps={{
                 input: {
                   startAdornment: (
                     <InputAdornment position="start">
-                      <PeopleOutlineIcon fontSize="small" />
+                      <Users size={16} />
                     </InputAdornment>
                   ),
                 },
@@ -268,22 +289,18 @@ function App() {
                 input: {
                   startAdornment: (
                     <InputAdornment position="start">
-                      <SearchIcon fontSize="small" />
+                      <Search size={16} />
                     </InputAdornment>
                   ),
                 },
               }}
-              sx={{ minWidth: { xs: 140, md: 220 } }}
+              sx={{ minWidth: { xs: 130, md: 210 } }}
             />
-            <Button
-              startIcon={<AddCircleIcon />}
-              variant="contained"
-              onClick={() => setModePickerOpen(true)}
-            >
+            <Button startIcon={<Plus size={18} />} variant="contained" onClick={() => setModePickerOpen(true)}>
               New
             </Button>
             <Button
-              startIcon={<SyncIcon />}
+              startIcon={<RefreshCw size={17} />}
               variant="outlined"
               onClick={() => {
                 setUrlDraft(v.syncUrl);
@@ -292,14 +309,12 @@ function App() {
             >
               Sync
             </Button>
-            <IconButton onClick={toggleTheme} aria-label="Toggle theme">
-              {themeMode === "dark" ? (
-                <LightModeOutlinedIcon />
-              ) : (
-                <DarkModeOutlinedIcon />
-              )}
-            </IconButton>
-            <Button startIcon={<LogoutIcon />} variant="outlined" onClick={v.lock}>
+            <Tooltip title={themeMode === "dark" ? "Light mode" : "Dark mode"}>
+              <IconButton onClick={toggleTheme} aria-label="Toggle theme">
+                {themeMode === "dark" ? <Sun size={20} /> : <Moon size={20} />}
+              </IconButton>
+            </Tooltip>
+            <Button startIcon={<LogOut size={17} />} variant="outlined" onClick={v.lock}>
               Lock
             </Button>
           </Stack>
@@ -307,161 +322,168 @@ function App() {
       </AppBar>
 
       <Container maxWidth="xl" sx={{ py: 4 }}>
-        <Stack spacing={3}>
-          <Grid container spacing={3}>
-            <Grid size={{ xs: 12, md: 4 }}>
-              <SummaryCard label="Groups" value={String(v.groups.length)} icon={<AccountBalanceOutlinedIcon />} />
+        <MotionBox variants={stagger} initial="hidden" animate="show">
+          <Stack spacing={3}>
+            <Grid container spacing={3}>
+              <Grid size={{ xs: 12, md: 4 }}>
+                <SummaryCard label="Groups" value={String(v.groups.length)} icon={<Landmark size={22} />} />
+              </Grid>
+              <Grid size={{ xs: 12, md: 4 }}>
+                <SummaryCard label="Items" value={String(v.items.length)} icon={<KeyRound size={22} />} />
+              </Grid>
+              <Grid size={{ xs: 12, md: 4 }}>
+                <SummaryCard label="Profiles" value={String(v.profiles.length)} icon={<Users size={22} />} />
+              </Grid>
             </Grid>
-            <Grid size={{ xs: 12, md: 4 }}>
-              <SummaryCard label="Items" value={String(v.items.length)} icon={<KeyOutlinedIcon />} />
-            </Grid>
-            <Grid size={{ xs: 12, md: 4 }}>
-              <SummaryCard label="Profiles" value={String(v.profiles.length)} icon={<PeopleOutlineIcon />} />
-            </Grid>
-          </Grid>
 
-          <Grid container spacing={3}>
-            <Grid size={{ xs: 12, lg: 4 }}>
-              <Paper sx={{ borderRadius: 4, overflow: "hidden" }}>
-                <Box
-                  sx={{
-                    p: 2.5,
-                    borderBottom: 1,
-                    borderColor: "divider",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                    Groups
-                  </Typography>
-                  <Button
-                    size="small"
-                    startIcon={<AddCircleIcon />}
-                    onClick={() => setGroupEditor({ open: true, initial: null })}
+            <Grid container spacing={3}>
+              <Grid size={{ xs: 12, lg: 4 }}>
+                <MotionCard variants={staggerItem} sx={{ overflow: "hidden" }}>
+                  <Box
+                    sx={{
+                      p: 2.5,
+                      borderBottom: 1,
+                      borderColor: "divider",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                    }}
                   >
-                    Add
-                  </Button>
-                </Box>
-                {filteredGroups.length === 0 ? (
-                  <Box sx={{ p: 3 }}>
-                    <Alert severity="info">No groups yet. Add one to get started.</Alert>
+                    <Typography variant="h6">Groups</Typography>
+                    <Button
+                      size="small"
+                      startIcon={<Plus size={16} />}
+                      onClick={() => setGroupEditor({ open: true, initial: null })}
+                    >
+                      Add
+                    </Button>
                   </Box>
-                ) : (
-                  <List disablePadding>
-                    {filteredGroups.map((group, index) => (
-                      <Box key={group.id}>
+                  {filteredGroups.length === 0 ? (
+                    <Box sx={{ p: 3 }}>
+                      <Alert severity="info" sx={{ borderRadius: 3 }}>
+                        No groups yet. Add one to get started.
+                      </Alert>
+                    </Box>
+                  ) : (
+                    <List sx={{ p: 1 }}>
+                      {filteredGroups.map((group) => (
                         <ListItemButton
+                          key={group.id}
                           selected={effectiveGroupId === group.id}
                           onClick={() => setSelectedGroupId(group.id)}
-                          sx={{ py: 2, gap: 2 }}
+                          sx={{ py: 1.5, gap: 2, mb: 0.5 }}
                         >
-                          <Monogram name={group.name} color={group.color} size={42} />
+                          <BrandTile name={group.name} color={group.color} size={42} />
                           <ListItemText
                             primary={group.name}
+                            slotProps={{ primary: { sx: { fontWeight: 650 } } }}
                             secondary={`${v.items.filter((i) => i.groupId === group.id).length} items`}
                           />
                         </ListItemButton>
-                        {index < filteredGroups.length - 1 ? <Divider /> : null}
-                      </Box>
-                    ))}
-                  </List>
-                )}
-              </Paper>
-            </Grid>
-
-            <Grid size={{ xs: 12, lg: 8 }}>
-              <Card sx={{ borderRadius: 4 }}>
-                <CardContent>
-                  {!selectedGroup ? (
-                    <Alert severity="info">Select or create a group to view items.</Alert>
-                  ) : (
-                    <Stack spacing={3}>
-                      <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ justifyContent: "space-between" }}>
-                        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-                          <Monogram name={selectedGroup.name} color={selectedGroup.color} size={44} />
-                          <Box>
-                            <Typography variant="h5" sx={{ fontWeight: 700 }}>
-                              {selectedGroup.name}
-                            </Typography>
-                            <Typography color="text.secondary">
-                              {selectedGroup.website || "No website"}
-                            </Typography>
-                          </Box>
-                        </Stack>
-                        <Stack direction="row" spacing={1}>
-                          <Button
-                            variant="outlined"
-                            startIcon={<EditIcon />}
-                            onClick={() => setGroupEditor({ open: true, initial: selectedGroup })}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            color="error"
-                            variant="outlined"
-                            startIcon={<DeleteIcon />}
-                            onClick={async () => {
-                              if (window.confirm("Delete this group and all its items?")) {
-                                await v.removeGroup(selectedGroup.id);
-                                setToast("Group deleted.");
-                              }
-                            }}
-                          >
-                            Delete
-                          </Button>
-                        </Stack>
-                      </Stack>
-
-                      {selectedGroup.notes ? (
-                        <Typography color="text.secondary">{selectedGroup.notes}</Typography>
-                      ) : null}
-
-                      <Divider />
-
-                      <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
-                        <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                          Items
-                        </Typography>
-                        <Button
-                          variant="contained"
-                          startIcon={<AddCircleIcon />}
-                          onClick={() => setItemEditor({ open: true, initial: null })}
-                        >
-                          Add item
-                        </Button>
-                      </Stack>
-
-                      <Stack spacing={2}>
-                        {selectedItems.length === 0 ? (
-                          <Alert severity="info">No items in this group yet.</Alert>
-                        ) : (
-                          selectedItems.map((item) => (
-                            <ItemCard
-                              key={item.id}
-                              item={item}
-                              revealMap={revealMap}
-                              onToggleReveal={(fieldId) =>
-                                setRevealMap((current) => ({ ...current, [fieldId]: !current[fieldId] }))
-                              }
-                              onCopy={handleCopy}
-                              onEdit={() => setItemEditor({ open: true, initial: toEditorItem(item) })}
-                              onDelete={async () => {
-                                await v.removeItem(item.id);
-                                setToast("Item deleted.");
-                              }}
-                            />
-                          ))
-                        )}
-                      </Stack>
-                    </Stack>
+                      ))}
+                    </List>
                   )}
-                </CardContent>
-              </Card>
+                </MotionCard>
+              </Grid>
+
+              <Grid size={{ xs: 12, lg: 8 }}>
+                <MotionCard variants={staggerItem}>
+                  <CardContent>
+                    {!selectedGroup ? (
+                      <Alert severity="info" sx={{ borderRadius: 3 }}>
+                        Select or create a group to view items.
+                      </Alert>
+                    ) : (
+                      <Stack spacing={3}>
+                        <Stack
+                          direction={{ xs: "column", md: "row" }}
+                          spacing={2}
+                          sx={{ justifyContent: "space-between" }}
+                        >
+                          <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                            <BrandTile name={selectedGroup.name} color={selectedGroup.color} size={48} />
+                            <Box>
+                              <Typography variant="h5">{selectedGroup.name}</Typography>
+                              <Typography color="text.secondary">
+                                {selectedGroup.website || "No website"}
+                              </Typography>
+                            </Box>
+                          </Stack>
+                          <Stack direction="row" spacing={1}>
+                            <Button
+                              variant="outlined"
+                              startIcon={<Pencil size={16} />}
+                              onClick={() => setGroupEditor({ open: true, initial: selectedGroup })}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              color="error"
+                              variant="outlined"
+                              startIcon={<Trash2 size={16} />}
+                              onClick={async () => {
+                                if (window.confirm("Delete this group and all its items?")) {
+                                  await v.removeGroup(selectedGroup.id);
+                                  toast.success("Group deleted");
+                                }
+                              }}
+                            >
+                              Delete
+                            </Button>
+                          </Stack>
+                        </Stack>
+
+                        {selectedGroup.notes ? (
+                          <Typography color="text.secondary">{selectedGroup.notes}</Typography>
+                        ) : null}
+
+                        <Divider />
+
+                        <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
+                          <Typography variant="h6">Items</Typography>
+                          <Button
+                            variant="contained"
+                            startIcon={<Plus size={18} />}
+                            onClick={() => setItemEditor({ open: true, initial: null })}
+                          >
+                            Add item
+                          </Button>
+                        </Stack>
+
+                        <Stack spacing={2}>
+                          {selectedItems.length === 0 ? (
+                            <Alert severity="info" sx={{ borderRadius: 3 }}>
+                              No items in this group yet.
+                            </Alert>
+                          ) : (
+                            <AnimatePresence mode="popLayout">
+                              {selectedItems.map((item) => (
+                                <ItemCard
+                                  key={item.id}
+                                  item={item}
+                                  revealMap={revealMap}
+                                  onToggleReveal={(fieldId) =>
+                                    setRevealMap((current) => ({ ...current, [fieldId]: !current[fieldId] }))
+                                  }
+                                  onCopy={handleCopy}
+                                  onEdit={() => setItemEditor({ open: true, initial: toEditorItem(item) })}
+                                  onDelete={async () => {
+                                    await v.removeItem(item.id);
+                                    toast.success("Item deleted");
+                                  }}
+                                />
+                              ))}
+                            </AnimatePresence>
+                          )}
+                        </Stack>
+                      </Stack>
+                    )}
+                  </CardContent>
+                </MotionCard>
+              </Grid>
             </Grid>
-          </Grid>
-        </Stack>
+          </Stack>
+        </MotionBox>
       </Container>
 
       <GroupEditor
@@ -471,7 +493,7 @@ function App() {
         onSave={async (group) => {
           await v.saveGroup(group as CoreGroup);
           setSelectedGroupId(group.id);
-          setToast("Group saved.");
+          toast.success("Group saved");
         }}
       />
 
@@ -483,18 +505,14 @@ function App() {
           onClose={() => setItemEditor({ open: false, initial: null })}
           onSave={async (item) => {
             await v.saveItem(toCoreItem(item));
-            setToast("Item saved.");
+            toast.success("Item saved");
           }}
         />
       ) : null}
 
       <RecoveryPhraseDialog phrase={v.recoveryPhrase} onClose={v.clearRecoveryPhrase} />
 
-      <ModePicker
-        open={modePickerOpen}
-        onClose={() => setModePickerOpen(false)}
-        onPick={handlePickMode}
-      />
+      <ModePicker open={modePickerOpen} onClose={() => setModePickerOpen(false)} onPick={handlePickMode} />
 
       <Dialog open={syncOpen} onClose={() => setSyncOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>End-to-end encrypted sync</DialogTitle>
@@ -505,7 +523,9 @@ function App() {
               sees your master password, keys, or plaintext.
             </Typography>
             {v.error ? (
-              <Alert severity={v.error === "Synced." ? "success" : "error"}>{v.error}</Alert>
+              <Alert severity={v.error === "Synced." ? "success" : "error"} sx={{ borderRadius: 3 }}>
+                {v.error}
+              </Alert>
             ) : null}
             <TextField
               label="Sync server URL"
@@ -520,6 +540,7 @@ function App() {
           <Button onClick={async () => v.configureSync(urlDraft)}>Save URL</Button>
           <Button
             variant="contained"
+            startIcon={<RefreshCw size={17} />}
             disabled={v.syncing || !urlDraft.trim()}
             onClick={async () => {
               await v.configureSync(urlDraft);
@@ -552,38 +573,45 @@ function App() {
               await v.addProfile(newProfileName.trim());
               setNewProfileName("");
               setNewProfileOpen(false);
-              setToast("Profile created.");
+              toast.success("Profile created");
             }}
           >
             Create
           </Button>
         </DialogActions>
       </Dialog>
-
-      <Snackbar
-        open={Boolean(toast)}
-        autoHideDuration={4000}
-        onClose={() => setToast("")}
-        message={toast}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      />
     </>
   );
 }
 
 function SummaryCard({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
   return (
-    <Card sx={{ borderRadius: 4 }}>
+    <MotionCard variants={staggerItem} whileHover={{ y: -4, transition: spring }}>
       <CardContent>
         <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
           <Box>
-            <Typography color="text.secondary">{label}</Typography>
+            <Typography color="text.secondary" variant="body2">
+              {label}
+            </Typography>
             <Typography variant="h4">{value}</Typography>
           </Box>
-          <Avatar sx={{ bgcolor: "primary.light", color: "primary.main" }}>{icon}</Avatar>
+          <Box
+            sx={{
+              width: 48,
+              height: 48,
+              borderRadius: 3,
+              display: "grid",
+              placeItems: "center",
+              color: "primary.main",
+              bgcolor: (t) =>
+                t.palette.mode === "dark" ? "rgba(20,200,179,0.14)" : "rgba(12,131,122,0.10)",
+            }}
+          >
+            {icon}
+          </Box>
         </Stack>
       </CardContent>
-    </Card>
+    </MotionCard>
   );
 }
 
@@ -603,14 +631,26 @@ function ItemCard({
   onDelete: () => void;
 }) {
   return (
-    <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
+    <MotionPaper
+      layout
+      variant="outlined"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.96 }}
+      transition={spring}
+      whileHover={{ y: -2 }}
+      sx={{
+        p: 2.5,
+        borderRadius: 3,
+        backgroundColor: (t) =>
+          t.palette.mode === "dark" ? "rgba(255,255,255,0.02)" : "rgba(15,23,42,0.015)",
+      }}
+    >
       <Stack spacing={2}>
         <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ justifyContent: "space-between" }}>
           <Box>
             <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-              <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                {item.label}
-              </Typography>
+              <Typography variant="h6">{item.label}</Typography>
               <Chip
                 size="small"
                 label={ITEM_TYPE_LABELS[item.itemType as VaultItemType] ?? item.itemType}
@@ -620,12 +660,16 @@ function ItemCard({
             <Typography color="text.secondary">{item.website || "No website"}</Typography>
           </Box>
           <Stack direction="row" spacing={0.5}>
-            <IconButton aria-label="Edit item" onClick={onEdit}>
-              <EditIcon fontSize="small" />
-            </IconButton>
-            <IconButton aria-label="Delete item" color="error" onClick={onDelete}>
-              <DeleteIcon fontSize="small" />
-            </IconButton>
+            <Tooltip title="Edit">
+              <IconButton aria-label="Edit item" onClick={onEdit}>
+                <Pencil size={17} />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Delete">
+              <IconButton aria-label="Delete item" color="error" onClick={onDelete}>
+                <Trash2 size={17} />
+              </IconButton>
+            </Tooltip>
           </Stack>
         </Stack>
 
@@ -640,17 +684,21 @@ function ItemCard({
                   <Typography variant="overline" color="text.secondary">
                     {field.key}
                   </Typography>
-                  <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                    <Typography sx={{ wordBreak: "break-all" }}>{display}</Typography>
+                  <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+                    <Typography sx={{ wordBreak: "break-all", flex: 1 }}>{display}</Typography>
                     {field.secret ? (
-                      <Button size="small" variant="text" onClick={() => onToggleReveal(fieldId)}>
-                        {revealed ? "Hide" : "Reveal"}
-                      </Button>
+                      <Tooltip title={revealed ? "Hide" : "Reveal"}>
+                        <IconButton size="small" onClick={() => onToggleReveal(fieldId)}>
+                          {revealed ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </IconButton>
+                      </Tooltip>
                     ) : null}
                     {field.value ? (
-                      <IconButton aria-label={`Copy ${field.key}`} size="small" onClick={() => onCopy(field.value)}>
-                        <ContentCopyIcon fontSize="inherit" />
-                      </IconButton>
+                      <Tooltip title="Copy">
+                        <IconButton aria-label={`Copy ${field.key}`} size="small" onClick={() => onCopy(field.value)}>
+                          <Copy size={16} />
+                        </IconButton>
+                      </Tooltip>
                     ) : null}
                   </Stack>
                 </Grid>
@@ -668,7 +716,7 @@ function ItemCard({
           </Box>
         ) : null}
       </Stack>
-    </Paper>
+    </MotionPaper>
   );
 }
 

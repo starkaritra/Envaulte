@@ -13,22 +13,36 @@ export function Monogram({ name, color, size = 44 }: MonogramProps) {
   return (
     <Box
       sx={{
+        position: "relative",
         width: size,
         height: size,
-        borderRadius: size * 0.3,
+        borderRadius: size * 0.32,
         flexShrink: 0,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         color: "#fff",
-        fontWeight: 700,
+        fontWeight: 800,
         fontSize: size * 0.36,
         letterSpacing: 0.5,
-        background: `linear-gradient(135deg, ${color}, ${shade(color, -18)})`,
-        boxShadow: `0 6px 18px ${color}44`,
+        background: `linear-gradient(135deg, ${shade(color, 12)}, ${shade(color, -22)})`,
+        boxShadow: `0 8px 20px ${color}55, inset 0 1px 0 rgba(255,255,255,0.25)`,
+        // Hairline ring + a soft top gloss for a modern "app icon" feel.
+        "&::after": {
+          content: '""',
+          position: "absolute",
+          inset: 0,
+          borderRadius: "inherit",
+          border: "1px solid rgba(255,255,255,0.18)",
+          background:
+            "linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0) 45%)",
+          pointerEvents: "none",
+        },
       }}
     >
-      {monogram(name)}
+      <Box component="span" sx={{ position: "relative", zIndex: 1 }}>
+        {monogram(name)}
+      </Box>
     </Box>
   );
 }

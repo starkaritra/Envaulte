@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { CssBaseline, ThemeProvider } from "@mui/material";
+import { Toaster } from "sonner";
 import { makeTheme, type ThemeMode } from "./theme";
 
 type ThemeModeContextValue = { mode: ThemeMode; toggle: () => void };
@@ -37,6 +38,19 @@ export function ThemeModeProvider({ children }: { children: ReactNode }) {
       <ThemeProvider theme={theme}>
         <CssBaseline />
         {children}
+        <Toaster
+          theme={mode}
+          position="bottom-center"
+          richColors
+          closeButton
+          toastOptions={{
+            style: {
+              borderRadius: "12px",
+              backdropFilter: "blur(12px)",
+              fontFamily: `"Inter Variable", "Inter", "Segoe UI", sans-serif`,
+            },
+          }}
+        />
       </ThemeProvider>
     </ThemeModeContext.Provider>
   );

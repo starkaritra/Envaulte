@@ -2,9 +2,10 @@ import type { VaultField, VaultItemType } from "../types";
 
 // Mode catalog: curated "modes" layered on the Profile -> Group -> Item model.
 // Picking a preset scaffolds a brand-colored group + a pre-typed item. Brand
-// colors drive monogram tiles — we deliberately DO NOT fetch external logos
-// (that would leak which banks/sites you use and risk copyright); a colored
-// initial is minimal, private, and offline.
+// colors drive the tiles; real logos (when available) are bundled OFFLINE via
+// simple-icons (see lib/brandIcons.ts) and never fetched over the network, so we
+// don't leak which banks/sites you use. Brands without a bundled logo fall back
+// to a colored monogram.
 
 export type CatalogPreset = { name: string; domain?: string; color: string };
 
