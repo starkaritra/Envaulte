@@ -60,20 +60,30 @@ with automatic updates for fixes/features. Work is phased so the riskiest, most-
 - **P0.5 Brand-logo trademark note.** simple-icons artwork is CC0 but trademarks remain owners';
   keep the nominative-use note (EV-022) and consider a toggle to disable brand logos.
 
-### Phase 1 — Android build (Tauri 2 mobile)
+### Phase 1 — Android build (Tauri 2 mobile) — ✅ BUILDS & RUNS (EV-029)
 The mobile entry point is already wired (`#[cfg_attr(mobile, tauri::mobile_entry_point)]`).
-- **1.1 Toolchain:** Android Studio (SDK + NDK), JDK 17, `ANDROID_HOME`/`NDK_HOME`; add Rust
-  targets `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android` (emulator).
-- **1.2 Init:** `npm run tauri android init` → generates the Gradle project under `src-tauri/gen/android`.
-- **1.3 WebView validation:** confirm both WASM payloads (hash-wasm **Argon2id** + the Rust core
-  wasm) run in Android System WebView (Chromium; `wasm-unsafe-eval` CSP applies). **Risk:** the
-  64 MiB memory-hard Argon2id may be slow or OOM on low-end phones — tune KDF params per platform
-  (params are already per-packet, EV-002, so this is safe to vary).
-- **1.4 Storage:** verify Dexie/IndexedDB persistence in WebView; request persistent storage; handle
-  eviction gracefully.
-- **1.5 Mobile UX pass:** the UI is desktop-first — do a responsive audit (layout, touch targets,
-  safe-area insets, Android back button, on-screen keyboard). Re-verify auto-lock/clipboard/CSP on mobile.
+- **1.1 Toolchain ✅** — installed locally: Microsoft OpenJDK 17, Android SDK cmdline-tools,
+  platform android-34, build-tools, **NDK 26.1.10909125**, cmake; Rust targets `aarch64-linux-android`
+  (+armv7/x86_64/i686). Windows **Developer Mode** must be ON (Tauri symlinks the `.so` into the APK).
+- **1.2 Init ✅** — `npm run tauri android init` generated `src-tauri/gen/android` (gitignored).
+- **1.3 WebView validation ✅** — installed the debug APK on a real device (Android 16) and
+  **created + unlocked a vault**: the memory-hard **Argon2id (64 MiB)** and the Rust-core WASM run
+  fine in Android WebView. The #1 mobile risk is retired; no KDF down-tuning needed on this device.
+- **1.4 Storage** — Dexie/IndexedDB works for create/unlock; still to do: request *persistent*
+  storage + graceful eviction handling.
+- **1.5 Mobile UX pass — IN PROGRESS.** Real-device finding: the desktop-first UI **needs a
+  responsiveness + "app-like feel" overhaul** (safe-area insets, full-screen dialogs, touch targets,
+  header stacking, app-like navigation, Android back button). This is the current work.
 - **1.6 Signing:** generate a release keystore; store it **outside** the repo (and in CI secrets).
+
+> **Local Android build recipe** (Windows, Developer Mode ON):
+> ```powershell
+> $env:JAVA_HOME="C:\Program Files\Microsoft\jdk-17.0.19.10-hotspot"
+> $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
+> $env:NDK_HOME="$env:ANDROID_HOME\ndk\26.1.10909125"; $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
+> npx tauri android build --debug --apk --target aarch64   # -> gen/android/.../app-universal-debug.apk
+> adb install -r <that.apk>                                 # install on a USB-debugging device
+> ```
 - **1.7 Build:** `npm run tauri android build` → AAB (Play) / APK (sideload).
 
 ### Phase 2 — Production sync backend (optional for v1)

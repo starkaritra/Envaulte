@@ -655,3 +655,26 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   UX; signing keys become critical secrets; CI must hold them. Versioning is semver, tag-driven.
 - Links: tauri.conf.json (updater pubkey), .github/workflows (CI, pending), EV-023 (Phase 1/3/4),
   EV-026 (app identifier)
+
+## [EV-029] Android build validated on a real device (Phase 1)
+- Date: 2026-07-07
+- Status: accepted (realizes EV-023 Phase 1.1–1.3)
+- Context: Needed to prove the single-Rust-core + web-UI app actually builds and runs as a native
+  Android app, and that the memory-hard Argon2id WASM survives Android WebView (the #1 mobile risk).
+- What was done: installed the Android toolchain locally (OpenJDK 17, SDK cmdline-tools, platform
+  android-34, build-tools, NDK 26.1.10909125, cmake) + Rust android targets; `tauri android init`;
+  built a debug arm64 APK; installed on a real device (Android 16) over adb; created and unlocked a
+  vault successfully.
+- Fixes required along the way:
+  - Split capabilities so `updater:default` is desktop-only (`desktop-updater.json` with
+    `platforms: [windows,macOS,linux]`); the updater plugin isn't compiled on Android, so an
+    all-platforms capability broke the mobile build.
+  - Windows **Developer Mode** must be ON — Tauri creates a symlink for the `.so` into the APK's
+    jniLibs, which Windows blocks otherwise.
+- Result / findings: **Argon2id (64 MiB) + Rust-core WASM run fine on the device** — no KDF
+  down-tuning needed (risk retired). **The desktop-first UI needs a mobile responsiveness + app-like
+  overhaul** (Phase 1.5) — now the active work.
+- Consequences: Android is a real target with no architecture change. `gen/android` is generated
+  (gitignored) and reproducible via the recipe in ROADMAP. Still to do: persistent-storage request,
+  release keystore/signing, in-app APK update check, CI Android job, and the mobile UX pass.
+- Links: ROADMAP.md (Phase 1 + build recipe), src-tauri/capabilities/*, EV-023, EV-028 (updater)
