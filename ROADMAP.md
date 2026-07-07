@@ -52,8 +52,11 @@ with automatic updates for fixes/features. Work is phased so the riskiest, most-
 - **P0.3 Pick the final app identifier — ✅ DONE (EV-026).** Locked
   **`io.github.starkaritra.envaulte`** (GitHub-controlled namespace, $0, collision-free, safe for
   the Play one-way door). Set in `src-tauri/tauri.conf.json`.
-- **P0.4 Threat model + security disclosures.** It's a vault: publish the model, known limitations,
-  intended-use boundaries, and a responsible-disclosure/SECURITY.md.
+- **P0.4 Threat model + security disclosures — ✅ DONE (EV-027).** Added `SECURITY.md` documenting
+  the real v3 architecture, an honest "protects / does NOT protect against" threat model, a crypto
+  summary, intended-use boundaries, and a "not third-party audited" note. Disclosure via **GitHub
+  private vulnerability reporting** (maintainer must enable it under Settings → Code security).
+  *Follow-up:* `architecture.md` is stale (still v2) and should be refreshed to v3.
 - **P0.5 Brand-logo trademark note.** simple-icons artwork is CC0 but trademarks remain owners';
   keep the nominative-use note (EV-022) and consider a toggle to disable brand logos.
 

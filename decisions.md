@@ -601,3 +601,27 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
 - Consequences: this ID is now permanent for any Play release. Desktop bundle ID also uses it.
   When Android is initialized (Phase 1), `tauri android init` will derive the applicationId from it.
 - Links: src-tauri/tauri.conf.json, ROADMAP.md (P0.3, Phase 1), EV-023
+
+## [EV-027] Threat model + SECURITY.md (P0.4)
+- Date: 2026-07-07
+- Status: accepted (realizes EV-023 Phase 0 P0.4)
+- Context: It's a vault; before a public release we must publish the security model, known
+  limitations, intended-use boundaries, and a responsible-disclosure process (P0.4).
+- Decision: added `SECURITY.md` at the repo root, documenting the ACTUAL v3 architecture (BIP39
+  recovery phrase → HKDF → Ed25519 account key + RMK → per-profile DEK → AES-256-GCM CRDT blobs;
+  Argon2id 64 MiB/t3/p1 local unlock; QR pairing under a PIN; zero-knowledge Cloudflare/D1 relay
+  authenticated by Ed25519-signed challenge). Includes an honest "protects against / does NOT
+  protect against" threat model, a crypto summary table, intended-use boundaries, and an explicit
+  "not third-party audited" statement.
+- Disclosure channel: **GitHub private vulnerability reporting only** (owner's choice — no personal
+  email exposed; maintainer enables it under Settings → Code security). No paid bounty (independent
+  project).
+- Rationale: matches the responsible-AI/security bar (state limitations + intended use, no
+  over-claiming) and gives researchers a private path to report.
+- Consequences / follow-ups:
+  - **`architecture.md` is STALE** — it still describes the v2 design (crypto.ts, recovery *key*,
+    IndexedDB) rather than the v3 Rust core. SECURITY.md links to it, so it should be refreshed to
+    v3 as a docs-hygiene follow-up (not a release blocker, tracked separately).
+  - Maintainer must toggle on GitHub private vulnerability reporting for the link to work.
+- Links: SECURITY.md, core/src/{keys.rs,crypto.rs,store.rs}, server/src/index.ts, index.html (CSP),
+  architecture.md (stale — needs v3 refresh), EV-009 (v3 pivot), EV-023 (P0.4)
