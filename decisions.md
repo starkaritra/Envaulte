@@ -625,3 +625,33 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   - Maintainer must toggle on GitHub private vulnerability reporting for the link to work.
 - Links: SECURITY.md, core/src/{keys.rs,crypto.rs,store.rs}, server/src/index.ts, index.html (CSP),
   architecture.md (stale — needs v3 refresh), EV-009 (v3 pivot), EV-023 (P0.4)
+
+## [EV-028] Distribution + rolling-updates strategy: $0 native (GitHub Releases) (Phase 1/3/4)
+- Date: 2026-07-07
+- Status: accepted (kicks off EV-023 Phase 1/3/4 — productization)
+- Context: Owner wants installable native apps on desktop + Android with rolling (automatic)
+  updates, at $0. Needed to choose per-platform distribution + update mechanisms before building.
+- Options considered (Android):
+  - Google Play — pro: trusted, frictionless install, automatic updates; con: one-time $25
+    developer fee, review process, mandatory privacy policy.
+  - GitHub Releases APK + in-app update check — pro: $0, no review, full control; con: sideload
+    friction ("install from unknown sources"), we build the update-check ourselves.
+  - F-Droid — pro: $0, automatic updates via the F-Droid client; con: needs reproducible builds,
+    slower to list.
+- Decision: **$0 native route.** Desktop = Tauri installers on GitHub Releases + `tauri-plugin-updater`
+  for signed silent auto-update. Android = Tauri APK on GitHub Releases + an in-app "update available"
+  check (compare installed version to a GitHub-hosted manifest, prompt to download). CI/CD = GitHub
+  Actions building/signing/publishing on each `v*` tag. Play deferred (can add later; app identifier
+  already locked in EV-026).
+- Signing keys (ONE-WAY DOOR): generated a Tauri updater keypair (minisign). The **private key +
+  password** are stored OUTSIDE the repo (session files) and must live only in GitHub Secrets
+  (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`); the **public key** is embedded
+  in `tauri.conf.json`. If the private key/password is lost, existing installs cannot verify future
+  updates — safeguard it. An Android release keystore will be generated similarly when Android is built.
+- Rationale: gets installable apps + rolling updates at $0, verifiable incrementally (desktop is
+  buildable on the current Windows box; Android/macOS go through CI). Play's only real edge (trust,
+  frictionless install) can be added later without rework.
+- Consequences: users sideload the Android APK (accept "unknown sources"); we own the update-check
+  UX; signing keys become critical secrets; CI must hold them. Versioning is semver, tag-driven.
+- Links: tauri.conf.json (updater pubkey), .github/workflows (CI, pending), EV-023 (Phase 1/3/4),
+  EV-026 (app identifier)

@@ -83,18 +83,34 @@ The mobile entry point is already wired (`#[cfg_attr(mobile, tauri::mobile_entry
 - **Recommendation:** v1 local-only; sync as a fast-follow once the client is battle-tested.
 
 ### Phase 3 — Distribution + rolling updates
-- **Desktop:** `tauri-plugin-updater` with **signed** artifacts on GitHub Releases → silent
-  auto-update. Generate + safeguard the updater signing key.
-- **Android:** Google Play (one-time $25 dev account, store listing, **privacy policy required**,
-  review) → auto-updates. Alternatives: GitHub Releases APK + in-app update check; F-Droid (reproducible builds).
-- **Web/PWA (optional, easiest updates):** deploy `dist` as an installable PWA (Cloudflare Pages /
-  GitHub Pages) for instant rolling updates — complements the native apps.
-- **Versioning:** semver, tag-driven (`vMAJOR.MINOR.PATCH`).
+- **Desktop — ✅ DONE (EV-028).** `tauri-plugin-updater` wired with **signed** artifacts. On
+  startup the app checks `releases/latest/download/latest.json`, and offers a one-tap "Update &
+  restart" (see `src/lib/updater.ts`). Verified locally: a signed release build produced the MSI +
+  NSIS installers **and** their `.sig` updater signatures. The minisign **public** key is embedded
+  in `tauri.conf.json`; the **private** key + password are secrets (see "Owner action items" below).
+- **Android:** chose the **$0 route (EV-028)** — GitHub Releases APK + an in-app update check
+  (compare installed version to a GitHub-hosted manifest, prompt to download). Play deferred
+  (needs the $25 account + privacy policy + review). *Pending Phase 1 Android build.*
+- **Web/PWA (optional, easiest updates):** deploy `dist` as an installable PWA for instant rolling
+  updates — complements the native apps. *Not started.*
+- **Versioning:** semver, tag-driven (`vMAJOR.MINOR.PATCH`). App version now aligned at 0.3.0 across
+  package.json / tauri.conf.json / Cargo.toml.
 
 ### Phase 4 — CI/CD + release automation
-- GitHub Actions: on tag `v*`, build desktop (Windows/macOS/Linux) + Android, sign, generate updater
-  manifests, and publish a GitHub Release with artifacts. Signing keys via GitHub Secrets.
-- Automated changelog from conventional-commit messages.
+- **✅ Desktop pipeline DONE (EV-028):** `.github/workflows/release.yml` — on tag `v*` it builds
+  Windows/macOS/Linux, builds the WASM core, signs updater artifacts, generates `latest.json`, and
+  publishes a **draft** GitHub Release (maintainer publishes to roll the update out — the approval
+  gate). YAML validated.
+- *Pending:* add the Android build job (after Phase 1), and an automated changelog.
+
+#### Owner action items to actually ship desktop updates
+1. **Add two GitHub repository secrets** (Settings → Secrets and variables → Actions):
+   `TAURI_SIGNING_PRIVATE_KEY` (contents of the generated `envaulte-updater.key`) and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. **Safeguard the key + password offline** — losing them
+   means installed apps can no longer verify future updates (one-way door).
+2. **Cut a release:** commit, then push a tag `vX.Y.Z` (matching the app version) → the workflow
+   builds, signs, and drafts the release. Review the assets and **publish** the release.
+3. Installed desktop apps then auto-detect and offer the update on next launch.
 
 ### Phase 5 — Product polish for the public
 - Onboarding + empty states, robust error handling, accessibility, privacy policy page (Play

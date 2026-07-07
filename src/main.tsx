@@ -19,3 +19,6 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     </ThemeModeProvider>
   </React.StrictMode>
 );
+
+// Desktop auto-update check (no-op in the browser / PWA build).
+void import("./lib/updater").then(({ checkForUpdates }) => checkForUpdates());

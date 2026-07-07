@@ -1,7 +1,7 @@
 {
   "name": "envaulte",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
@@ -31,6 +31,9 @@
     "@fontsource-variable/inter": "^5.2.8",
     "@mui/icons-material": "^9.0.0",
     "@mui/material": "^9.0.0",
+    "@tauri-apps/api": "^2.11.1",
+    "@tauri-apps/plugin-process": "^2.3.1",
+    "@tauri-apps/plugin-updater": "^2.10.1",
     "dexie": "^4.4.2",
     "framer-motion": "^12.42.0",
     "hash-wasm": "^4.12.0",
