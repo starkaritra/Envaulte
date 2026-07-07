@@ -3,7 +3,6 @@ import {
   Alert,
   Box,
   Button,
-  Collapse,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -48,18 +47,20 @@ export function PairScanDialog({ open, onClose, onPair }: PairScanDialogProps) {
 
   async function startCamera() {
     setCamError("");
+    setScanning(true); // render the <video> first so frames can flow
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "environment" },
       });
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+      const video = videoRef.current;
+      if (video) {
+        video.srcObject = stream;
+        await video.play();
       }
-      setScanning(true);
-      tick();
+      rafRef.current = requestAnimationFrame(tick);
     } catch {
+      setScanning(false);
       setCamError("Camera unavailable. Paste the pairing code below instead.");
     }
   }
@@ -68,7 +69,7 @@ export function PairScanDialog({ open, onClose, onPair }: PairScanDialogProps) {
   function tick() {
     const video = videoRef.current;
     const canvas = canvasRef.current;
-    if (!video || !canvas || video.readyState !== video.HAVE_ENOUGH_DATA) {
+    if (!video || !canvas || !video.videoWidth) {
       rafRef.current = requestAnimationFrame(tick);
       return;
     }
@@ -78,7 +79,7 @@ export function PairScanDialog({ open, onClose, onPair }: PairScanDialogProps) {
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const found = jsQR(image.data, image.width, image.height);
+    const found = jsQR(image.data, image.width, image.height, { inversionAttempts: "attemptBoth" });
     if (found?.data) {
       setBundle(found.data);
       stopCamera();
@@ -139,7 +140,13 @@ export function PairScanDialog({ open, onClose, onPair }: PairScanDialogProps) {
               display: scanning ? "block" : "none",
             }}
           >
-            <video ref={videoRef} style={{ width: "100%", height: "100%", objectFit: "cover" }} muted playsInline />
+            <video
+              ref={videoRef}
+              autoPlay
+              muted
+              playsInline
+              style={{ width: "100%", height: "100%", objectFit: "cover" }}
+            />
           </Box>
           <canvas ref={canvasRef} style={{ display: "none" }} />
 
@@ -163,38 +170,35 @@ export function PairScanDialog({ open, onClose, onPair }: PairScanDialogProps) {
             label="Pairing code"
             value={bundle}
             onChange={(e) => setBundle(e.target.value)}
-            placeholder="Paste the pairing code from the other device"
+            placeholder="Scan the QR, or paste the pairing code from the other device"
             multiline
             minRows={2}
             fullWidth
           />
-          <Collapse in={bundle.trim().length > 0}>
-            <Stack spacing={2.5}>
-              <TextField
-                label="Pairing PIN"
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                inputMode="numeric"
-                fullWidth
-              />
-              <TextField
-                label="New master password (for this device)"
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                helperText="At least 8 characters. Used to unlock the vault on this device."
-                fullWidth
-              />
-              <Button
-                variant="contained"
-                size="large"
-                onClick={handlePair}
-                disabled={busy || !bundle.trim() || !pin.trim() || newPassword.length < 8}
-              >
-                {busy ? "Pairing…" : "Pair this device"}
-              </Button>
-            </Stack>
-          </Collapse>
+          <TextField
+            label="Pairing PIN"
+            value={pin}
+            onChange={(e) => setPin(e.target.value)}
+            placeholder="6-digit PIN shown on the other device"
+            inputMode="numeric"
+            fullWidth
+          />
+          <TextField
+            label="New master password (for this device)"
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            helperText="At least 8 characters. Used to unlock the vault on this device."
+            fullWidth
+          />
+          <Button
+            variant="contained"
+            size="large"
+            onClick={handlePair}
+            disabled={busy || !bundle.trim() || !pin.trim() || newPassword.length < 8}
+          >
+            {busy ? "Pairing…" : "Pair this device"}
+          </Button>
         </Stack>
       </DialogContent>
     </Dialog>
