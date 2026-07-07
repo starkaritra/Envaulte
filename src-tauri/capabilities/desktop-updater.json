@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop-updater",
+  "description": "The auto-updater (check, download + install). Desktop only — Android/iOS use the in-app APK/store update path instead, and the updater plugin is not compiled there.",
+  "platforms": ["macOS", "windows", "linux"],
+  "windows": ["main"],
+  "permissions": [
+    "updater:default"
+  ]
+}
