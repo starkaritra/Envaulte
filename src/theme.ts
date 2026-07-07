@@ -153,15 +153,13 @@ export function makeTheme(mode: ThemeMode): Theme {
             WebkitBackdropFilter: "blur(24px)",
             border: `1px solid ${glassBorder(mode)}`,
             backgroundImage: "none",
-            // Full-screen dialogs on phones (via the `fullScreen` prop) should
-            // sit flush and respect the safe-area insets (notch / gesture bar).
+            // Full-screen dialogs on phones (via the `fullScreen` prop) already
+            // fill the viewport exactly; just square the corners. Safe-area insets
+            // are handled inside the content, not by padding the paper (which would
+            // push it past the screen).
             "@media (max-width:600px)": {
               "&.MuiDialog-paperFullScreen": {
                 borderRadius: 0,
-                paddingTop: "env(safe-area-inset-top)",
-                paddingBottom: "env(safe-area-inset-bottom)",
-                paddingLeft: "env(safe-area-inset-left)",
-                paddingRight: "env(safe-area-inset-right)",
               },
             },
           },

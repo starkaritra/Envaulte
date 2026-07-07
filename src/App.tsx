@@ -3,6 +3,8 @@ import {
   Alert,
   AppBar,
   Box,
+  BottomNavigation,
+  BottomNavigationAction,
   Button,
   CardContent,
   Chip,
@@ -46,6 +48,9 @@ import {
   KeyRound,
   Landmark,
   ShieldCheck,
+  Home,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { AuthScreen } from "./components/AuthScreen";
 import { GroupEditor } from "./components/GroupEditor";
@@ -102,6 +107,8 @@ function App() {
   const { mode: themeMode, toggle: toggleTheme } = useThemeMode();
   const muiTheme = useTheme();
   const isMobile = useMediaQuery(muiTheme.breakpoints.down("sm"));
+  const [mobileTab, setMobileTab] = useState<"home" | "search">("home");
+  const [mobileGroupOpen, setMobileGroupOpen] = useState(false);
 
   // Clear the in-memory keys after 5 minutes of inactivity.
   useAutoLock(v.status === "unlocked", v.lock);
@@ -129,6 +136,28 @@ function App() {
   const selectedItems = selectedGroup
     ? v.items.filter((item) => item.groupId === selectedGroup.id)
     : [];
+
+  // Flat, cross-group item search used by the mobile Search tab.
+  const searchItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [] as CoreItem[];
+    return v.items.filter((item) => {
+      const groupName = v.groups.find((g) => g.id === item.groupId)?.name ?? "";
+      const text = `${item.label} ${item.website} ${groupName} ${item.fields
+        .map((f) => f.key)
+        .join(" ")}`.toLowerCase();
+      return text.includes(q);
+    });
+  }, [search, v.items, v.groups]);
+
+  // Mobile drill-down: the group whose items are being viewed.
+  const mobileGroup = mobileGroupOpen
+    ? v.groups.find((g) => g.id === selectedGroupId) ?? null
+    : null;
+  const mobileGroupItems = mobileGroup
+    ? v.items.filter((item) => item.groupId === mobileGroup.id)
+    : [];
+  const greetingName = v.profiles.find((p) => p.id === v.activeProfileId)?.name ?? "";
 
   async function handleCopy(value: string) {
     try {
@@ -298,37 +327,14 @@ function App() {
                   ),
                 },
               }}
-              sx={{ minWidth: { xs: 120, md: 210 }, flexGrow: { xs: 1, sm: 0 } }}
+              sx={{ minWidth: { xs: 120, md: 210 }, flexGrow: { xs: 1, sm: 0 }, display: { xs: "none", sm: "flex" } }}
             />
             {isMobile ? (
-              <>
-                <Tooltip title="New item">
-                  <IconButton color="primary" onClick={() => setModePickerOpen(true)} aria-label="New item">
-                    <Plus size={20} />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="Sync">
-                  <IconButton
-                    onClick={() => {
-                      setUrlDraft(v.syncUrl);
-                      setSyncOpen(true);
-                    }}
-                    aria-label="Sync"
-                  >
-                    <RefreshCw size={19} />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title={themeMode === "dark" ? "Light mode" : "Dark mode"}>
-                  <IconButton onClick={toggleTheme} aria-label="Toggle theme">
-                    {themeMode === "dark" ? <Sun size={20} /> : <Moon size={20} />}
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="Lock">
-                  <IconButton onClick={v.lock} aria-label="Lock">
-                    <LogOut size={19} />
-                  </IconButton>
-                </Tooltip>
-              </>
+              <Tooltip title={themeMode === "dark" ? "Light mode" : "Dark mode"}>
+                <IconButton onClick={toggleTheme} aria-label="Toggle theme">
+                  {themeMode === "dark" ? <Sun size={20} /> : <Moon size={20} />}
+                </IconButton>
+              </Tooltip>
             ) : (
               <>
                 <Button startIcon={<Plus size={18} />} variant="contained" onClick={() => setModePickerOpen(true)}>
@@ -358,6 +364,215 @@ function App() {
         </Toolbar>
       </AppBar>
 
+      {isMobile && (
+        <Container
+          maxWidth="sm"
+          sx={{ px: 2, py: 2, pb: "calc(92px + env(safe-area-inset-bottom))" }}
+        >
+          {mobileTab === "home" ? (
+            mobileGroup ? (
+              <Stack spacing={2}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                  <IconButton onClick={() => setMobileGroupOpen(false)} aria-label="Back" edge="start">
+                    <ChevronLeft size={22} />
+                  </IconButton>
+                  <BrandTile name={mobileGroup.name} color={mobileGroup.color} size={40} />
+                  <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                    <Typography variant="h6" noWrap sx={{ lineHeight: 1.15 }}>
+                      {mobileGroup.name}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {mobileGroupItems.length} item{mobileGroupItems.length === 1 ? "" : "s"}
+                    </Typography>
+                  </Box>
+                  <IconButton
+                    aria-label="Edit group"
+                    onClick={() => setGroupEditor({ open: true, initial: mobileGroup })}
+                  >
+                    <Pencil size={18} />
+                  </IconButton>
+                  <IconButton
+                    aria-label="Delete group"
+                    color="error"
+                    onClick={async () => {
+                      if (window.confirm("Delete this group and all its items?")) {
+                        await v.removeGroup(mobileGroup.id);
+                        setMobileGroupOpen(false);
+                        toast.success("Group deleted");
+                      }
+                    }}
+                  >
+                    <Trash2 size={18} />
+                  </IconButton>
+                </Stack>
+                {mobileGroupItems.length === 0 ? (
+                  <Alert severity="info" sx={{ borderRadius: 3 }}>
+                    No items yet. Tap Add below to create one.
+                  </Alert>
+                ) : (
+                  <Stack spacing={2}>
+                    <AnimatePresence mode="popLayout">
+                      {mobileGroupItems.map((item) => (
+                        <ItemCard
+                          key={item.id}
+                          item={item}
+                          revealMap={revealMap}
+                          onToggleReveal={(fieldId) =>
+                            setRevealMap((current) => ({ ...current, [fieldId]: !current[fieldId] }))
+                          }
+                          onCopy={handleCopy}
+                          onEdit={() => {
+                            setSelectedGroupId(item.groupId);
+                            setItemEditor({ open: true, initial: toEditorItem(item) });
+                          }}
+                          onDelete={async () => {
+                            await v.removeItem(item.id);
+                            toast.success("Item deleted");
+                          }}
+                        />
+                      ))}
+                    </AnimatePresence>
+                  </Stack>
+                )}
+                <Button
+                  fullWidth
+                  size="large"
+                  variant="contained"
+                  startIcon={<Plus size={18} />}
+                  onClick={() => {
+                    setSelectedGroupId(mobileGroup.id);
+                    setItemEditor({ open: true, initial: null });
+                  }}
+                >
+                  Add item
+                </Button>
+              </Stack>
+            ) : (
+              <MotionBox variants={stagger} initial="hidden" animate="show">
+                <Stack spacing={2.5}>
+                  <Box>
+                    <Typography variant="h5" sx={{ fontWeight: 800 }}>
+                      {greetingName ? `Hi, ${greetingName}` : "Your vault"}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {v.items.length} secret{v.items.length === 1 ? "" : "s"} across {v.groups.length} group
+                      {v.groups.length === 1 ? "" : "s"}
+                    </Typography>
+                  </Box>
+
+                  <Typography variant="overline" color="text.secondary">
+                    Your groups
+                  </Typography>
+                  {filteredGroups.length === 0 ? (
+                    <Stack spacing={2} sx={{ alignItems: "center", py: 4 }}>
+                      <Box sx={{ color: "text.secondary", opacity: 0.6 }}>
+                        <Landmark size={48} strokeWidth={1.4} />
+                      </Box>
+                      <Typography color="text.secondary" sx={{ textAlign: "center" }}>
+                        Nothing here yet. Add your first entry.
+                      </Typography>
+                      <Button variant="contained" startIcon={<Plus size={18} />} onClick={() => setModePickerOpen(true)}>
+                        Add to vault
+                      </Button>
+                    </Stack>
+                  ) : (
+                    <Stack spacing={1.25}>
+                      {filteredGroups.map((group) => (
+                        <MotionCard
+                          key={group.id}
+                          variants={staggerItem}
+                          whileTap={{ scale: 0.98 }}
+                          onClick={() => {
+                            setSelectedGroupId(group.id);
+                            setMobileGroupOpen(true);
+                          }}
+                          sx={{ cursor: "pointer" }}
+                        >
+                          <CardContent
+                            sx={{
+                              p: 1.75,
+                              "&:last-child": { pb: 1.75 },
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 1.5,
+                            }}
+                          >
+                            <BrandTile name={group.name} color={group.color} size={44} />
+                            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                              <Typography sx={{ fontWeight: 700 }} noWrap>
+                                {group.name}
+                              </Typography>
+                              <Typography variant="body2" color="text.secondary">
+                                {v.items.filter((i) => i.groupId === group.id).length} items
+                              </Typography>
+                            </Box>
+                            <Box sx={{ color: "text.secondary" }}>
+                              <ChevronRight size={20} />
+                            </Box>
+                          </CardContent>
+                        </MotionCard>
+                      ))}
+                    </Stack>
+                  )}
+                </Stack>
+              </MotionBox>
+            )
+          ) : (
+            <Stack spacing={2}>
+              <TextField
+                fullWidth
+                autoFocus
+                size="medium"
+                placeholder="Search all items"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Search size={18} />
+                      </InputAdornment>
+                    ),
+                  },
+                }}
+              />
+              {search.trim() === "" ? (
+                <Typography color="text.secondary" variant="body2" sx={{ textAlign: "center", py: 4 }}>
+                  Type to search across every group and item.
+                </Typography>
+              ) : searchItems.length === 0 ? (
+                <Alert severity="info" sx={{ borderRadius: 3 }}>
+                  No matches for “{search.trim()}”.
+                </Alert>
+              ) : (
+                <Stack spacing={2}>
+                  {searchItems.map((item) => (
+                    <ItemCard
+                      key={item.id}
+                      item={item}
+                      revealMap={revealMap}
+                      onToggleReveal={(fieldId) =>
+                        setRevealMap((current) => ({ ...current, [fieldId]: !current[fieldId] }))
+                      }
+                      onCopy={handleCopy}
+                      onEdit={() => {
+                        setSelectedGroupId(item.groupId);
+                        setItemEditor({ open: true, initial: toEditorItem(item) });
+                      }}
+                      onDelete={async () => {
+                        await v.removeItem(item.id);
+                        toast.success("Item deleted");
+                      }}
+                    />
+                  ))}
+                </Stack>
+              )}
+            </Stack>
+          )}
+        </Container>
+      )}
+
+      {!isMobile && (
       <Container
         maxWidth="xl"
         sx={{ py: { xs: 2, md: 4 }, pb: { xs: "calc(16px + env(safe-area-inset-bottom))", md: 4 } }}
@@ -525,6 +740,65 @@ function App() {
           </Stack>
         </MotionBox>
       </Container>
+      )}
+
+      {isMobile && (
+        <Box
+          sx={{
+            position: "fixed",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: (t) => t.zIndex.appBar,
+            borderTop: 1,
+            borderColor: "divider",
+            pb: "env(safe-area-inset-bottom)",
+            backdropFilter: "blur(18px)",
+            WebkitBackdropFilter: "blur(18px)",
+            backgroundColor: (t) =>
+              t.palette.mode === "dark" ? "rgba(9, 13, 19, 0.82)" : "rgba(255,255,255,0.85)",
+          }}
+        >
+          <BottomNavigation value={mobileTab} showLabels sx={{ bgcolor: "transparent" }}>
+            <BottomNavigationAction
+              label="Vault"
+              value="home"
+              icon={<Home size={22} />}
+              onClick={() => {
+                setMobileTab("home");
+                setMobileGroupOpen(false);
+              }}
+            />
+            <BottomNavigationAction
+              label="Search"
+              value="search"
+              icon={<Search size={22} />}
+              onClick={() => setMobileTab("search")}
+            />
+            <BottomNavigationAction
+              label="Add"
+              value="add"
+              icon={<Plus size={24} />}
+              onClick={() => setModePickerOpen(true)}
+            />
+            <BottomNavigationAction
+              label="Sync"
+              value="sync"
+              icon={<RefreshCw size={20} />}
+              onClick={() => {
+                setUrlDraft(v.syncUrl);
+                setSyncOpen(true);
+              }}
+            />
+            <BottomNavigationAction
+              label="Lock"
+              value="lock"
+              icon={<LogOut size={20} />}
+              onClick={v.lock}
+            />
+          </BottomNavigation>
+        </Box>
+      )}
 
       <GroupEditor
         open={groupEditor.open}
