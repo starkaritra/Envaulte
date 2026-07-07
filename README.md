@@ -58,9 +58,11 @@ personal facts that would materially weaken the vault. It uses a generated recov
 
 ## Security caveat (repository history)
 
-An earlier commit accidentally tracked a `.env` file containing a live recovery key. The file has
-been removed going forward, but it **remains in git history**. If this repo is shared, rewrite
-history to purge it and rotate the recovery key (reset the master password to regenerate).
+An earlier commit accidentally tracked a `.env` file containing a live recovery key. As of
+2026-07-07 the git history on all branches has been **rewritten to purge it** (via `git filter-repo`,
+and the remote was reset), so the key is no longer present in history. It should still be treated as
+compromised: rotate it if any vault you use is still protected by it (v3 vaults use a different
+24-word recovery-phrase scheme and are unaffected). See `decisions.md` (EV-007, EV-024).
 
 ## Limitations
 
@@ -71,3 +73,8 @@ history to purge it and rotate the recovery key (reset the master password to re
 
 See [`architecture.md`](./architecture.md) for the full design and [`decisions.md`](./decisions.md)
 for the rationale behind each choice.
+
+## License
+
+Licensed under the [Apache License 2.0](./LICENSE) — permissive use with an explicit patent grant.
+Bundled third-party notices (e.g. brand logos) are listed in [`NOTICE`](./NOTICE).

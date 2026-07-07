@@ -46,8 +46,9 @@ with automatic updates for fixes/features. Work is phased so the riskiest, most-
   **deleted and recreated empty** and the clean history re-published (a complete server-side
   purge). *Remaining:* **rotation** — confirm no live vault still trusts the leaked v2 key (v3
   uses 24-word BIP39 phrases, so v3 vaults are unaffected). See EV-024/EV-007.
-- **P0.2 Add a LICENSE.** No license today = "all rights reserved," which blocks real public use.
-  Decide (MIT for max adoption vs AGPL-3.0 for copyleft on a security tool). *Open decision.*
+- **P0.2 Add a LICENSE — ✅ DONE (EV-025).** Chose **Apache-2.0** (permissive + explicit patent
+  grant, best for adoption/portfolio). Added `LICENSE`, `NOTICE` (also carries the brand-logo
+  trademark note → partially covers P0.5), package.json `license` field, and a README License section.
 - **P0.3 Pick the final app identifier.** `dev.envaulte.app` is a placeholder; the Android/Play
   `applicationId` is a **one-way door** (can't change after first publish). *Open decision.*
 - **P0.4 Threat model + security disclosures.** It's a vault: publish the model, known limitations,
@@ -98,7 +99,7 @@ The mobile entry point is already wired (`#[cfg_attr(mobile, tauri::mobile_entry
 ---
 
 ## Open decisions to resolve when we pick this up
-1. **License** (MIT vs AGPL-3.0 vs other).
+1. ~~**License**~~ — ✅ RESOLVED: Apache-2.0 (EV-025).
 2. **Final app identifier** (one-way door for Play; replace `dev.envaulte.app`).
 3. **Sync in v1?** local-only vs deploy Cloudflare Worker.
 4. **Distribution channels** (Play + GitHub Releases? add PWA?).

@@ -553,3 +553,27 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   - Backups retained off-repo: session mirror `Envaulte-backup-pre-p01.git` +
     `Envaulte-clean-all-branches.bundle`.
 - Links: EV-007, EV-023 (P0.1), src/lib/crypto.ts (v2 generateRecoveryKey), ROADMAP.md
+
+## [EV-025] License: Apache-2.0 (P0.2)
+- Date: 2026-07-07
+- Status: accepted (realizes EV-023 Phase 0 P0.2)
+- Context: The repo had no license, which legally means "all rights reserved" and blocks any
+  legitimate public use — a release blocker. A license had to be chosen before going public.
+- Options considered:
+  - MIT — pro: simplest, maximum adoption; con: NO patent grant, allows closed-source
+    commercialization of the work with no obligation.
+  - Apache-2.0 — pro: permissive (high adoption, orgs trust it) AND an explicit patent grant
+    (defensive, fits the project's patent/paper angle); con: slightly longer, still permits
+    closed forks.
+  - AGPL-3.0 — pro: strong copyleft, forces hosted forks to stay open (good "open security tool"
+    story); con: many organizations ban AGPL (caps adoption), and as a local-first app the network
+    clause rarely bites.
+- Decision: Apache-2.0. Added `LICENSE` (verbatim text, copyright "2026 Aritra Das"), a `NOTICE`
+  file (Apache convention; also carries the Simple Icons / brand-trademark nominative-use note,
+  addressing P0.5), `"license": "Apache-2.0"` in package.json, and a License section in the README.
+- Rationale: Best balance of adoption + portfolio credibility + the patent grant that matches the
+  owner's stated goals; permissive licensing maximizes reach for a public product.
+- Consequences: Contributions are inbound under Apache-2.0 (§5). Downstream users must preserve the
+  NOTICE. Partially covers P0.5 (brand-logo trademark note now lives in NOTICE). Does not by itself
+  resolve P0.3 (app identifier) or P0.4 (threat model / SECURITY.md).
+- Links: LICENSE, NOTICE, package.json, README.md (License section), EV-022 (brand logos), EV-023 (P0.2/P0.5)
