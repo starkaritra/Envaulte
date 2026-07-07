@@ -10,6 +10,8 @@ import {
   Stack,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
 import AddIcon from "@mui/icons-material/Add";
@@ -32,6 +34,8 @@ export function ItemEditor({ open, groupId, initial, onClose, onSave }: ItemEdit
   const [website, setWebsite] = useState("");
   const [notes, setNotes] = useState("");
   const [fields, setFields] = useState<VaultField[]>(templateFields("login"));
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
   useEffect(() => {
     if (!open) return;
@@ -86,9 +90,9 @@ export function ItemEditor({ open, groupId, initial, onClose, onSave }: ItemEdit
   }
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth fullScreen={isMobile}>
       <DialogTitle>{initial ? "Edit item" : "Add item"}</DialogTitle>
-      <DialogContent>
+      <DialogContent dividers>
         <Stack spacing={2.5} sx={{ pt: 1 }}>
           <TextField
             select

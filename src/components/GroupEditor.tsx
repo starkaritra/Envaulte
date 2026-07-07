@@ -7,6 +7,8 @@ import {
   DialogTitle,
   Stack,
   TextField,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import type { VaultGroup } from "../types";
 
@@ -22,6 +24,8 @@ export function GroupEditor({ open, initial, onClose, onSave }: GroupEditorProps
   const [website, setWebsite] = useState("");
   const [color, setColor] = useState("#0B5D55");
   const [notes, setNotes] = useState("");
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
   useEffect(() => {
     if (!open) return;
@@ -48,9 +52,9 @@ export function GroupEditor({ open, initial, onClose, onSave }: GroupEditorProps
   }
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth fullScreen={isMobile}>
       <DialogTitle>{initial ? "Edit group" : "Add group"}</DialogTitle>
-      <DialogContent>
+      <DialogContent dividers>
         <Stack spacing={2.5} sx={{ pt: 1 }}>
           <TextField
             label="Name"

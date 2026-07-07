@@ -153,17 +153,16 @@ export function makeTheme(mode: ThemeMode): Theme {
             WebkitBackdropFilter: "blur(24px)",
             border: `1px solid ${glassBorder(mode)}`,
             backgroundImage: "none",
-            // On phones, dialogs go near-full-screen for a native app feel,
-            // and respect the safe-area insets (notch / gesture bar).
+            // Full-screen dialogs on phones (via the `fullScreen` prop) should
+            // sit flush and respect the safe-area insets (notch / gesture bar).
             "@media (max-width:600px)": {
-              margin: 0,
-              width: "100%",
-              maxWidth: "100%",
-              maxHeight: "100dvh",
-              height: "100dvh",
-              borderRadius: 0,
-              paddingTop: "env(safe-area-inset-top)",
-              paddingBottom: "env(safe-area-inset-bottom)",
+              "&.MuiDialog-paperFullScreen": {
+                borderRadius: 0,
+                paddingTop: "env(safe-area-inset-top)",
+                paddingBottom: "env(safe-area-inset-bottom)",
+                paddingLeft: "env(safe-area-inset-left)",
+                paddingRight: "env(safe-area-inset-right)",
+              },
             },
           },
         },

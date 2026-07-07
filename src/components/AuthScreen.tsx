@@ -81,16 +81,24 @@ export function AuthScreen({
     !hasVault && confirmPassword.length > 0 && masterPassword !== confirmPassword;
 
   return (
-    <Container maxWidth="lg" sx={{ py: { xs: 5, md: 9 } }}>
+    <Container maxWidth="lg" sx={{ py: { xs: 3, md: 9 } }}>
       <MotionBox variants={stagger} initial="hidden" animate="show">
-        <Stack spacing={5}>
+        <Stack spacing={{ xs: 3, md: 5 }}>
           <MotionBox variants={riseIn}>
-            <Stack spacing={2.5} sx={{ alignItems: "flex-start", maxWidth: 820 }}>
+            <Stack
+              spacing={2.5}
+              sx={{
+                alignItems: { xs: "center", md: "flex-start" },
+                textAlign: { xs: "center", md: "left" },
+                maxWidth: 820,
+                mx: { xs: "auto", md: 0 },
+              }}
+            >
               <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
                 <Box
                   sx={{
-                    width: 56,
-                    height: 56,
+                    width: { xs: 48, md: 56 },
+                    height: { xs: 48, md: 56 },
                     borderRadius: 3.5,
                     display: "grid",
                     placeItems: "center",
@@ -100,13 +108,16 @@ export function AuthScreen({
                     boxShadow: (t) => `0 12px 30px -8px ${t.palette.primary.main}99`,
                   }}
                 >
-                  <ShieldCheck size={30} strokeWidth={2.2} />
+                  <ShieldCheck size={28} strokeWidth={2.2} />
                 </Box>
+                <Typography variant="h4" sx={{ display: { xs: "block", md: "none" }, fontWeight: 800 }}>
+                  Envaulte
+                </Typography>
                 <Chip
                   label="Local-first · zero-knowledge · multi-device"
                   color="success"
                   variant="outlined"
-                  sx={{ fontWeight: 700 }}
+                  sx={{ fontWeight: 700, display: { xs: "none", md: "flex" } }}
                 />
               </Stack>
               <Typography
@@ -135,7 +146,11 @@ export function AuthScreen({
                 A heavily-encrypted vault for passwords, PINs, cards, and bank details — encrypted on
                 your device, organized into profiles, synced end-to-end.
               </Typography>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={{ xs: 1, sm: 3 }} sx={{ pt: 0.5 }}>
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={{ xs: 1, sm: 3 }}
+                sx={{ pt: 0.5, display: { xs: "none", sm: "flex" } }}
+              >
                 {FEATURES.map(({ icon: Icon, text }) => (
                   <Stack key={text} direction="row" spacing={1} sx={{ alignItems: "center" }}>
                     <Box sx={{ color: "primary.main", display: "grid", placeItems: "center" }}>

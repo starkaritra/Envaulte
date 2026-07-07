@@ -10,9 +10,11 @@ import {
   Stack,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import { AnimatePresence } from "framer-motion";
-import { ArrowLeft, Search } from "lucide-react";
+import { ArrowLeft, Search, X } from "lucide-react";
 import { BrandTile } from "./BrandTile";
 import { MODES, type CatalogMode, type CatalogPreset } from "../lib/catalog";
 import { MotionBox, stagger, staggerItem, spring } from "../lib/motion";
@@ -26,6 +28,8 @@ type ModePickerProps = {
 export function ModePicker({ open, onClose, onPick }: ModePickerProps) {
   const [mode, setMode] = useState<CatalogMode | null>(null);
   const [query, setQuery] = useState("");
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
   // Reset to the mode grid whenever the dialog is closed (including after a pick).
   useEffect(() => {
@@ -52,16 +56,21 @@ export function ModePicker({ open, onClose, onPick }: ModePickerProps) {
   }, [mode, query]);
 
   return (
-    <Dialog open={open} onClose={close} maxWidth="md" fullWidth>
+    <Dialog open={open} onClose={close} maxWidth="md" fullWidth fullScreen={isMobile}>
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         {mode ? (
           <IconButton size="small" onClick={() => reset()} aria-label="Back">
             <ArrowLeft size={18} />
           </IconButton>
         ) : null}
-        {mode ? mode.label : "Add to your vault"}
+        <Box component="span" sx={{ flexGrow: 1 }}>
+          {mode ? mode.label : "Add to your vault"}
+        </Box>
+        <IconButton size="small" onClick={close} aria-label="Close" edge="end">
+          <X size={18} />
+        </IconButton>
       </DialogTitle>
-      <DialogContent>
+      <DialogContent dividers>
         <AnimatePresence mode="wait" initial={false}>
           {!mode ? (
             <MotionBox
