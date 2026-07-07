@@ -154,12 +154,14 @@ export function makeTheme(mode: ThemeMode): Theme {
             border: `1px solid ${glassBorder(mode)}`,
             backgroundImage: "none",
             // Full-screen dialogs on phones (via the `fullScreen` prop) already
-            // fill the viewport exactly; just square the corners. Safe-area insets
-            // are handled inside the content, not by padding the paper (which would
-            // push it past the screen).
+            // fill the viewport exactly; just square the corners. The title gets
+            // safe-area top padding so it clears the status bar / notch.
             "@media (max-width:600px)": {
               "&.MuiDialog-paperFullScreen": {
                 borderRadius: 0,
+              },
+              "&.MuiDialog-paperFullScreen .MuiDialogTitle-root": {
+                paddingTop: "calc(12px + env(safe-area-inset-top))",
               },
             },
           },
