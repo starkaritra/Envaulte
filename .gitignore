@@ -1,1 +1,30 @@
+# Dependencies
 node_modules
+
+# Build output
+dist
+
+# Rust / Cargo build output (large artifacts; kept out of the repo)
+target
+core-wasm/pkg
+core-wasm/pkg-node
+
+# Tauri generated files
+src-tauri/gen
+
+# Cloudflare Wrangler local dev state
+.wrangler
+server/.wrangler
+
+# TypeScript incremental build cache
+*.tsbuildinfo
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Editor / OS
+.DS_Store
+.vscode
+.idea
