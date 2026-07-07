@@ -365,13 +365,13 @@ function App() {
         <MotionBox variants={stagger} initial="hidden" animate="show">
           <Stack spacing={3}>
             <Grid container spacing={3}>
-              <Grid size={{ xs: 12, md: 4 }}>
+              <Grid size={{ xs: 4, md: 4 }}>
                 <SummaryCard label="Groups" value={String(v.groups.length)} icon={<Landmark size={22} />} />
               </Grid>
-              <Grid size={{ xs: 12, md: 4 }}>
+              <Grid size={{ xs: 4, md: 4 }}>
                 <SummaryCard label="Items" value={String(v.items.length)} icon={<KeyRound size={22} />} />
               </Grid>
-              <Grid size={{ xs: 12, md: 4 }}>
+              <Grid size={{ xs: 4, md: 4 }}>
                 <SummaryCard label="Profiles" value={String(v.profiles.length)} icon={<Users size={22} />} />
               </Grid>
             </Grid>
@@ -627,18 +627,24 @@ function App() {
 function SummaryCard({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
   return (
     <MotionCard variants={staggerItem} whileHover={{ y: -4, transition: spring }}>
-      <CardContent>
-        <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
+      <CardContent sx={{ p: { xs: 1.5, md: 3 }, "&:last-child": { pb: { xs: 1.5, md: 3 } } }}>
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          spacing={{ xs: 0.5, sm: 0 }}
+          sx={{ justifyContent: "space-between", alignItems: { xs: "flex-start", sm: "center" } }}
+        >
           <Box>
-            <Typography color="text.secondary" variant="body2">
+            <Typography color="text.secondary" variant="body2" sx={{ fontSize: { xs: "0.72rem", sm: "0.875rem" } }}>
               {label}
             </Typography>
-            <Typography variant="h4">{value}</Typography>
+            <Typography variant="h4" sx={{ fontSize: { xs: "1.5rem", sm: "2.125rem" } }}>
+              {value}
+            </Typography>
           </Box>
           <Box
             sx={{
-              width: 48,
-              height: 48,
+              width: { xs: 36, sm: 48 },
+              height: { xs: 36, sm: 48 },
               borderRadius: 3,
               display: "grid",
               placeItems: "center",

@@ -118,7 +118,18 @@ export function ItemEditor({ open, groupId, initial, onClose, onSave }: ItemEdit
             Fields
           </Typography>
           {fields.map((field, index) => (
-            <Stack key={index} direction="row" spacing={1} sx={{ alignItems: "center" }}>
+            <Stack
+              key={index}
+              direction={{ xs: "column", sm: "row" }}
+              spacing={1}
+              sx={{
+                alignItems: { xs: "stretch", sm: "center" },
+                border: { xs: 1, sm: 0 },
+                borderColor: "divider",
+                borderRadius: { xs: 2, sm: 0 },
+                p: { xs: 1.25, sm: 0 },
+              }}
+            >
               <TextField
                 label="Name"
                 value={field.key}
@@ -134,19 +145,22 @@ export function ItemEditor({ open, groupId, initial, onClose, onSave }: ItemEdit
                 sx={{ flex: 2 }}
                 size="small"
               />
-              <Button
-                size="small"
-                variant={field.secret ? "contained" : "outlined"}
-                onClick={() => updateField(index, { secret: !field.secret })}
-              >
-                {field.secret ? "Secret" : "Plain"}
-              </Button>
-              <IconButton
-                aria-label="Remove field"
-                onClick={() => setFields((c) => c.filter((_, i) => i !== index))}
-              >
-                <DeleteOutlinedIcon fontSize="small" />
-              </IconButton>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "flex-end" }}>
+                <Button
+                  size="small"
+                  variant={field.secret ? "contained" : "outlined"}
+                  onClick={() => updateField(index, { secret: !field.secret })}
+                  sx={{ flexShrink: 0 }}
+                >
+                  {field.secret ? "Secret" : "Plain"}
+                </Button>
+                <IconButton
+                  aria-label="Remove field"
+                  onClick={() => setFields((c) => c.filter((_, i) => i !== index))}
+                >
+                  <DeleteOutlinedIcon fontSize="small" />
+                </IconButton>
+              </Stack>
             </Stack>
           ))}
           <Button

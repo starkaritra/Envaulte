@@ -109,7 +109,10 @@ export function AuthScreen({
                   sx={{ fontWeight: 700 }}
                 />
               </Stack>
-              <Typography variant="h2" sx={{ lineHeight: 1.02 }}>
+              <Typography
+                variant="h2"
+                sx={{ lineHeight: 1.02, fontSize: { xs: "2.1rem", sm: "3rem", md: "3.75rem" } }}
+              >
                 Your secrets,
                 <Box
                   component="span"
@@ -124,7 +127,11 @@ export function AuthScreen({
                   sealed in your vault.
                 </Box>
               </Typography>
-              <Typography variant="h6" color="text.secondary" sx={{ fontWeight: 500, maxWidth: 760 }}>
+              <Typography
+                variant="h6"
+                color="text.secondary"
+                sx={{ fontWeight: 500, maxWidth: 760, fontSize: { xs: "0.95rem", sm: "1.25rem" } }}
+              >
                 A heavily-encrypted vault for passwords, PINs, cards, and bank details — encrypted on
                 your device, organized into profiles, synced end-to-end.
               </Typography>
