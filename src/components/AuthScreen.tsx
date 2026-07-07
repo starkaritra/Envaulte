@@ -11,10 +11,11 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { ShieldCheck, RotateCcw, Lock, ChevronDown, ChevronUp } from "lucide-react";
+import { ShieldCheck, RotateCcw, Lock, ChevronDown, ChevronUp, Smartphone } from "lucide-react";
 import { estimateStrength } from "../lib/security";
 import type { VaultStatus } from "../hooks/useVault";
 import { MotionBox, MotionCard, riseIn, stagger, staggerItem } from "../lib/motion";
+import { PairScanDialog } from "./PairScanDialog";
 
 type AuthScreenProps = {
   status: VaultStatus;
@@ -22,6 +23,7 @@ type AuthScreenProps = {
   onCreate: (masterPassword: string) => Promise<void>;
   onUnlock: (masterPassword: string) => Promise<void>;
   onRecover: (phrase: string, nextMasterPassword: string) => Promise<void>;
+  onPair: (bundleJson: string, pin: string, newMasterPassword: string) => Promise<void>;
   onDestroy: () => void;
 };
 
@@ -31,6 +33,7 @@ export function AuthScreen({
   onCreate,
   onUnlock,
   onRecover,
+  onPair,
   onDestroy,
 }: AuthScreenProps) {
   const hasVault = status === "locked";
@@ -40,6 +43,7 @@ export function AuthScreen({
   const [nextPassword, setNextPassword] = useState("");
   const [busy, setBusy] = useState<"primary" | "recover" | null>(null);
   const [showRecover, setShowRecover] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const strength = estimateStrength(masterPassword);
 
   async function handlePrimary(event: FormEvent<HTMLFormElement>) {
@@ -252,8 +256,21 @@ export function AuthScreen({
               Clear all local vault data
             </Button>
           ) : null}
+
+          <MotionBox variants={staggerItem} sx={{ width: "100%" }}>
+            <Button
+              fullWidth
+              variant="outlined"
+              startIcon={<Smartphone size={17} />}
+              onClick={() => setScanOpen(true)}
+            >
+              Pair with another device
+            </Button>
+          </MotionBox>
         </Stack>
       </MotionBox>
+
+      <PairScanDialog open={scanOpen} onClose={() => setScanOpen(false)} onPair={onPair} />
     </Container>
   );
 }

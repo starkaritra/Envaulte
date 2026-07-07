@@ -58,6 +58,7 @@ import { ItemEditor } from "./components/ItemEditor";
 import { ModePicker } from "./components/ModePicker";
 import { BrandTile } from "./components/BrandTile";
 import { RecoveryPhraseDialog } from "./components/RecoveryPhraseDialog";
+import { PairDeviceDialog } from "./components/PairDeviceDialog";
 import { useVault } from "./hooks/useVault";
 import { useAutoLock } from "./hooks/useAutoLock";
 import { useThemeMode } from "./ThemeModeProvider";
@@ -104,6 +105,7 @@ function App() {
   const [syncOpen, setSyncOpen] = useState(false);
   const [urlDraft, setUrlDraft] = useState("");
   const [modePickerOpen, setModePickerOpen] = useState(false);
+  const [pairOpen, setPairOpen] = useState(false);
   const { mode: themeMode, toggle: toggleTheme } = useThemeMode();
   const muiTheme = useTheme();
   const isMobile = useMediaQuery(muiTheme.breakpoints.down("sm"));
@@ -227,6 +229,7 @@ function App() {
           onCreate={v.createVault}
           onUnlock={v.unlock}
           onRecover={v.recover}
+          onPair={v.pairDevice}
           onDestroy={() => setConfirmDestroy(true)}
         />
         <Dialog open={confirmDestroy} onClose={() => setConfirmDestroy(false)}>
@@ -826,12 +829,29 @@ function App() {
 
       <RecoveryPhraseDialog phrase={v.recoveryPhrase} onClose={v.clearRecoveryPhrase} />
 
+      <PairDeviceDialog
+        open={pairOpen}
+        onClose={() => setPairOpen(false)}
+        makePairingBundle={v.makePairingBundle}
+      />
+
       <ModePicker open={modePickerOpen} onClose={() => setModePickerOpen(false)} onPick={handlePickMode} />
 
-      <Dialog open={syncOpen} onClose={() => setSyncOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>End-to-end encrypted sync</DialogTitle>
-        <DialogContent>
+      <Dialog open={syncOpen} onClose={() => setSyncOpen(false)} maxWidth="sm" fullWidth fullScreen={isMobile}>
+        <DialogTitle>Devices &amp; sync</DialogTitle>
+        <DialogContent dividers>
           <Stack spacing={2} sx={{ pt: 1 }}>
+            <Button
+              variant="outlined"
+              startIcon={<Plus size={17} />}
+              onClick={() => {
+                setSyncOpen(false);
+                setPairOpen(true);
+              }}
+            >
+              Add a device (show pairing QR)
+            </Button>
+            <Divider />
             <Typography color="text.secondary">
               Enter your sync server URL. Only encrypted data leaves this device; the server never
               sees your master password, keys, or plaintext.
