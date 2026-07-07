@@ -9,5 +9,28 @@ body,
   margin: 0;
 }
 
+/* App-like behavior on touch devices: fill the dynamic viewport (accounting for
+   mobile browser chrome), kill the rubber-band/pull-to-refresh overscroll, remove
+   the tap highlight + 300ms tap delay, and don't let UI chrome be text-selected. */
+#root {
+  min-height: 100dvh;
+}
+
+body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Re-enable selection where it's actually useful (typed values, content). */
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 /* Body background/gradient is owned by the MUI theme (see theme.ts CssBaseline)
    so it stays in sync with dark/light mode. */

@@ -25,6 +25,8 @@ import {
   Toolbar,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import { AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -98,6 +100,8 @@ function App() {
   const [urlDraft, setUrlDraft] = useState("");
   const [modePickerOpen, setModePickerOpen] = useState(false);
   const { mode: themeMode, toggle: toggleTheme } = useThemeMode();
+  const muiTheme = useTheme();
+  const isMobile = useMediaQuery(muiTheme.breakpoints.down("sm"));
 
   // Clear the in-memory keys after 5 minutes of inactivity.
   useAutoLock(v.status === "unlocked", v.lock);
@@ -245,7 +249,7 @@ function App() {
               <Typography variant="h6" sx={{ lineHeight: 1.1 }}>
                 Envaulte
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="text.secondary" sx={{ display: { xs: "none", sm: "block" } }}>
                 Argon2id + AES-GCM · Rust core
               </Typography>
             </Box>
@@ -294,34 +298,70 @@ function App() {
                   ),
                 },
               }}
-              sx={{ minWidth: { xs: 130, md: 210 } }}
+              sx={{ minWidth: { xs: 120, md: 210 }, flexGrow: { xs: 1, sm: 0 } }}
             />
-            <Button startIcon={<Plus size={18} />} variant="contained" onClick={() => setModePickerOpen(true)}>
-              New
-            </Button>
-            <Button
-              startIcon={<RefreshCw size={17} />}
-              variant="outlined"
-              onClick={() => {
-                setUrlDraft(v.syncUrl);
-                setSyncOpen(true);
-              }}
-            >
-              Sync
-            </Button>
-            <Tooltip title={themeMode === "dark" ? "Light mode" : "Dark mode"}>
-              <IconButton onClick={toggleTheme} aria-label="Toggle theme">
-                {themeMode === "dark" ? <Sun size={20} /> : <Moon size={20} />}
-              </IconButton>
-            </Tooltip>
-            <Button startIcon={<LogOut size={17} />} variant="outlined" onClick={v.lock}>
-              Lock
-            </Button>
+            {isMobile ? (
+              <>
+                <Tooltip title="New item">
+                  <IconButton color="primary" onClick={() => setModePickerOpen(true)} aria-label="New item">
+                    <Plus size={20} />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Sync">
+                  <IconButton
+                    onClick={() => {
+                      setUrlDraft(v.syncUrl);
+                      setSyncOpen(true);
+                    }}
+                    aria-label="Sync"
+                  >
+                    <RefreshCw size={19} />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title={themeMode === "dark" ? "Light mode" : "Dark mode"}>
+                  <IconButton onClick={toggleTheme} aria-label="Toggle theme">
+                    {themeMode === "dark" ? <Sun size={20} /> : <Moon size={20} />}
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Lock">
+                  <IconButton onClick={v.lock} aria-label="Lock">
+                    <LogOut size={19} />
+                  </IconButton>
+                </Tooltip>
+              </>
+            ) : (
+              <>
+                <Button startIcon={<Plus size={18} />} variant="contained" onClick={() => setModePickerOpen(true)}>
+                  New
+                </Button>
+                <Button
+                  startIcon={<RefreshCw size={17} />}
+                  variant="outlined"
+                  onClick={() => {
+                    setUrlDraft(v.syncUrl);
+                    setSyncOpen(true);
+                  }}
+                >
+                  Sync
+                </Button>
+                <Tooltip title={themeMode === "dark" ? "Light mode" : "Dark mode"}>
+                  <IconButton onClick={toggleTheme} aria-label="Toggle theme">
+                    {themeMode === "dark" ? <Sun size={20} /> : <Moon size={20} />}
+                  </IconButton>
+                </Tooltip>
+                <Button startIcon={<LogOut size={17} />} variant="outlined" onClick={v.lock}>
+                  Lock
+                </Button>
+              </>
+            )}
           </Stack>
         </Toolbar>
       </AppBar>
 
-      <Container maxWidth="xl" sx={{ py: 4 }}>
+      <Container
+        maxWidth="xl"
+        sx={{ py: { xs: 2, md: 4 }, pb: { xs: "calc(16px + env(safe-area-inset-bottom))", md: 4 } }}
+      >
         <MotionBox variants={stagger} initial="hidden" animate="show">
           <Stack spacing={3}>
             <Grid container spacing={3}>
