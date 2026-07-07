@@ -577,3 +577,27 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   NOTICE. Partially covers P0.5 (brand-logo trademark note now lives in NOTICE). Does not by itself
   resolve P0.3 (app identifier) or P0.4 (threat model / SECURITY.md).
 - Links: LICENSE, NOTICE, package.json, README.md (License section), EV-022 (brand logos), EV-023 (P0.2/P0.5)
+
+## [EV-026] Final app identifier: io.github.starkaritra.envaulte (P0.3)
+- Date: 2026-07-07
+- Status: accepted (realizes EV-023 Phase 0 P0.3)
+- Context: The Tauri identifier was the placeholder `dev.envaulte.app`. Tauri uses it as the desktop
+  bundle ID and derives the Android `applicationId` from it. The Play `applicationId` is a ONE-WAY
+  DOOR — it can never change after the first store publish — so it had to be locked before Android
+  work / release.
+- Options considered:
+  - `io.github.starkaritra.envaulte` — pro: $0, a namespace the owner PROVABLY controls (their
+    GitHub account), collision-free, works forever, and is the F-Droid-recommended pattern when you
+    don't own a domain; con: less "branded" than a custom domain (but the identifier is invisible to
+    end users).
+  - `app.envaulte.dev` / keeping `dev.envaulte.app` — pro: clean branding; con: only legitimate if
+    the owner actually holds the `.dev`/`.app` domain, which they don't — risky for a permanent ID.
+  - `com.aritradas.envaulte` — pro: ties app to owner; con: requires owning that personal domain.
+- Decision: `io.github.starkaritra.envaulte`. Set in `src-tauri/tauri.conf.json` (the single source
+  of truth; no Android project generated yet, so nothing else to update).
+- Rationale: safest choice for a one-way door — a controlled, collision-free, $0 namespace. The
+  marketing name stays "Envaulte" and a custom domain can still be added later without touching the
+  identifier.
+- Consequences: this ID is now permanent for any Play release. Desktop bundle ID also uses it.
+  When Android is initialized (Phase 1), `tauri android init` will derive the applicationId from it.
+- Links: src-tauri/tauri.conf.json, ROADMAP.md (P0.3, Phase 1), EV-023

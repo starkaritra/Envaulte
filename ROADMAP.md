@@ -49,8 +49,9 @@ with automatic updates for fixes/features. Work is phased so the riskiest, most-
 - **P0.2 Add a LICENSE — ✅ DONE (EV-025).** Chose **Apache-2.0** (permissive + explicit patent
   grant, best for adoption/portfolio). Added `LICENSE`, `NOTICE` (also carries the brand-logo
   trademark note → partially covers P0.5), package.json `license` field, and a README License section.
-- **P0.3 Pick the final app identifier.** `dev.envaulte.app` is a placeholder; the Android/Play
-  `applicationId` is a **one-way door** (can't change after first publish). *Open decision.*
+- **P0.3 Pick the final app identifier — ✅ DONE (EV-026).** Locked
+  **`io.github.starkaritra.envaulte`** (GitHub-controlled namespace, $0, collision-free, safe for
+  the Play one-way door). Set in `src-tauri/tauri.conf.json`.
 - **P0.4 Threat model + security disclosures.** It's a vault: publish the model, known limitations,
   intended-use boundaries, and a responsible-disclosure/SECURITY.md.
 - **P0.5 Brand-logo trademark note.** simple-icons artwork is CC0 but trademarks remain owners';
@@ -100,7 +101,7 @@ The mobile entry point is already wired (`#[cfg_attr(mobile, tauri::mobile_entry
 
 ## Open decisions to resolve when we pick this up
 1. ~~**License**~~ — ✅ RESOLVED: Apache-2.0 (EV-025).
-2. **Final app identifier** (one-way door for Play; replace `dev.envaulte.app`).
+2. ~~**Final app identifier**~~ — ✅ RESOLVED: `io.github.starkaritra.envaulte` (EV-026).
 3. **Sync in v1?** local-only vs deploy Cloudflare Worker.
 4. **Distribution channels** (Play + GitHub Releases? add PWA?).
 5. **Update mechanism per platform** (Tauri updater / Play / in-app).
