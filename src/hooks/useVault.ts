@@ -58,17 +58,24 @@ export function useVault() {
     []
   );
 
-  /** Open every stored profile into the given core and load its snapshot. */
+  /** Open every stored profile into the given core and load its snapshot.
+   *  Profiles that fail to open (e.g. left over from a different account) are
+   *  skipped rather than breaking unlock. */
   const openAllProfiles = useCallback(
     async (activeCore: Core): Promise<ProfileMeta[]> => {
       const rows = await listProfiles();
+      const opened: ProfileMeta[] = [];
       for (const row of rows) {
-        const blobs = await getChanges(row.id);
-        activeCore.openProfile(JSON.parse(row.wrappedDek), blobs);
+        try {
+          const blobs = await getChanges(row.id);
+          activeCore.openProfile(JSON.parse(row.wrappedDek), blobs);
+          opened.push({ id: row.id, name: row.name });
+        } catch {
+          // Belongs to a different account / corrupt — skip it.
+        }
       }
-      const metas = rows.map((r) => ({ id: r.id, name: r.name }));
-      setProfiles(metas);
-      return metas;
+      setProfiles(opened);
+      return opened;
     },
     []
   );
@@ -182,6 +189,10 @@ export function useVault() {
         setError("Invalid pairing code or PIN.");
         return;
       }
+      // Joining a (possibly different) account: clear any vault this device held
+      // before, so old profiles that can't be decrypted by the new account don't
+      // linger. The account's real data arrives on the next sync.
+      await destroyAll();
       await saveLocalWrapped(activeCore.wrapLocal(newMasterPassword));
       await saveConfig({
         version: 3,
