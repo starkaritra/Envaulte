@@ -3,6 +3,7 @@ import {
   Alert,
   Box,
   Button,
+  Collapse,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -13,7 +14,7 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { X, Camera, CameraOff } from "lucide-react";
+import { X, Camera, Check } from "lucide-react";
 import jsQR from "jsqr";
 
 type PairScanDialogProps = {
@@ -25,81 +26,50 @@ type PairScanDialogProps = {
 export function PairScanDialog({ open, onClose, onPair }: PairScanDialogProps) {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
 
-  const [scanning, setScanning] = useState(false);
-  const [camError, setCamError] = useState("");
   const [bundle, setBundle] = useState("");
   const [pin, setPin] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [scanError, setScanError] = useState("");
+  const [showPaste, setShowPaste] = useState(false);
 
-  function stopCamera() {
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    rafRef.current = null;
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    setScanning(false);
-  }
-
-  async function startCamera() {
-    setCamError("");
-    setScanning(true); // render the <video> first so frames can flow
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-      });
-      streamRef.current = stream;
-      const video = videoRef.current;
-      if (video) {
-        video.srcObject = stream;
-        await video.play();
-      }
-      rafRef.current = requestAnimationFrame(tick);
-    } catch {
-      setScanning(false);
-      setCamError("Camera unavailable. Paste the pairing code below instead.");
-    }
-  }
-
-  // Decode frames until a QR is found, then stop the camera and fill the field.
-  function tick() {
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    if (!video || !canvas || !video.videoWidth) {
-      rafRef.current = requestAnimationFrame(tick);
-      return;
-    }
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const found = jsQR(image.data, image.width, image.height, { inversionAttempts: "attemptBoth" });
-    if (found?.data) {
-      setBundle(found.data);
-      stopCamera();
-      return;
-    }
-    rafRef.current = requestAnimationFrame(tick);
-  }
-
-  // Reset + tear down when the dialog closes.
   useEffect(() => {
     if (!open) {
-      stopCamera();
       setBundle("");
       setPin("");
       setNewPassword("");
-      setCamError("");
+      setScanError("");
+      setShowPaste(false);
     }
-    return () => stopCamera();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Decode a QR from a captured photo (native camera) or picked image.
+  async function decodeFile(file: File) {
+    setScanError("");
+    try {
+      const bitmap = await createImageBitmap(file);
+      const canvas = canvasRef.current ?? document.createElement("canvas");
+      const maxSide = 1400;
+      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return;
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const found = jsQR(image.data, image.width, image.height, { inversionAttempts: "attemptBoth" });
+      if (found?.data) {
+        setBundle(found.data);
+      } else {
+        setScanError("No QR found in that photo. Try again, holding steady, or paste the code.");
+      }
+    } catch {
+      setScanError("Couldn't read that image. Try again or paste the code.");
+    }
+  }
 
   async function handlePair() {
     if (!bundle.trim() || !pin.trim() || newPassword.length < 8) return;
@@ -111,6 +81,8 @@ export function PairScanDialog({ open, onClose, onPair }: PairScanDialogProps) {
       setBusy(false);
     }
   }
+
+  const hasCode = bundle.trim().length > 0;
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth fullScreen={isMobile}>
@@ -125,56 +97,57 @@ export function PairScanDialog({ open, onClose, onPair }: PairScanDialogProps) {
       <DialogContent dividers>
         <Stack spacing={2.5} sx={{ pt: 1 }}>
           <Typography variant="body2" color="text.secondary">
-            On your other device open <strong>Add a device</strong>, then scan the QR here (or paste
-            its pairing code) and enter the PIN it shows.
+            On your other device open <strong>Add a device</strong>. Photograph its QR code here, then
+            enter the PIN it shows.
           </Typography>
 
-          <Box
-            sx={{
-              position: "relative",
-              width: "100%",
-              aspectRatio: "1 / 1",
-              borderRadius: 3,
-              overflow: "hidden",
-              bgcolor: "black",
-              display: scanning ? "block" : "none",
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void decodeFile(file);
+              e.target.value = "";
             }}
-          >
-            <video
-              ref={videoRef}
-              autoPlay
-              muted
-              playsInline
-              style={{ width: "100%", height: "100%", objectFit: "cover" }}
-            />
-          </Box>
+          />
           <canvas ref={canvasRef} style={{ display: "none" }} />
 
-          {!scanning ? (
-            <Button variant="outlined" startIcon={<Camera size={18} />} onClick={startCamera}>
-              Scan QR with camera
-            </Button>
-          ) : (
-            <Button variant="outlined" color="inherit" startIcon={<CameraOff size={18} />} onClick={stopCamera}>
-              Stop camera
-            </Button>
-          )}
+          <Button
+            variant={hasCode ? "outlined" : "contained"}
+            size="large"
+            startIcon={hasCode ? <Check size={18} /> : <Camera size={18} />}
+            color={hasCode ? "success" : "primary"}
+            onClick={() => fileRef.current?.click()}
+          >
+            {hasCode ? "QR captured - retake" : "Scan QR with camera"}
+          </Button>
 
-          {camError ? (
+          {scanError ? (
             <Alert severity="warning" sx={{ borderRadius: 3 }}>
-              {camError}
+              {scanError}
             </Alert>
           ) : null}
 
-          <TextField
-            label="Pairing code"
-            value={bundle}
-            onChange={(e) => setBundle(e.target.value)}
-            placeholder="Scan the QR, or paste the pairing code from the other device"
-            multiline
-            minRows={2}
-            fullWidth
-          />
+          {!hasCode ? (
+            <Button size="small" variant="text" color="inherit" onClick={() => setShowPaste((s) => !s)}>
+              {showPaste ? "Hide manual entry" : "No camera? Paste the code instead"}
+            </Button>
+          ) : null}
+          <Collapse in={showPaste && !hasCode}>
+            <TextField
+              label="Pairing code"
+              value={bundle}
+              onChange={(e) => setBundle(e.target.value)}
+              placeholder="Paste the pairing code from the other device"
+              multiline
+              minRows={2}
+              fullWidth
+            />
+          </Collapse>
+
           <TextField
             label="Pairing PIN"
             value={pin}
@@ -195,9 +168,9 @@ export function PairScanDialog({ open, onClose, onPair }: PairScanDialogProps) {
             variant="contained"
             size="large"
             onClick={handlePair}
-            disabled={busy || !bundle.trim() || !pin.trim() || newPassword.length < 8}
+            disabled={busy || !hasCode || !pin.trim() || newPassword.length < 8}
           >
-            {busy ? "Pairing…" : "Pair this device"}
+            {busy ? "Pairing..." : "Pair this device"}
           </Button>
         </Stack>
       </DialogContent>
