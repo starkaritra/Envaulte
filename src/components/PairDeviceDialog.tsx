@@ -45,7 +45,7 @@ export function PairDeviceDialog({ open, onClose, makePairingBundle }: PairDevic
     }
     setPin(nextPin);
     setBundle(nextBundle);
-    QRCode.toDataURL(nextBundle, { errorCorrectionLevel: "M", margin: 1, width: 320 })
+    QRCode.toDataURL(nextBundle, { errorCorrectionLevel: "M", margin: 4, width: 512 })
       .then(setQrDataUrl)
       .catch(() => setQrDataUrl(""));
   }
@@ -84,13 +84,25 @@ export function PairDeviceDialog({ open, onClose, makePairingBundle }: PairDevic
 
           {qrDataUrl ? (
             <Box
-              component="img"
-              src={qrDataUrl}
-              alt="Pairing QR code"
-              sx={{ width: 240, height: 240, borderRadius: 3, bgcolor: "#fff", p: 1 }}
-            />
+              sx={{
+                bgcolor: "#fff",
+                borderRadius: 3,
+                p: 1.5,
+                width: "100%",
+                maxWidth: 300,
+                display: "flex",
+                justifyContent: "center",
+              }}
+            >
+              <Box
+                component="img"
+                src={qrDataUrl}
+                alt="Pairing QR code"
+                sx={{ width: "100%", height: "auto", display: "block", imageRendering: "pixelated" }}
+              />
+            </Box>
           ) : (
-            <Box sx={{ width: 240, height: 240, display: "grid", placeItems: "center" }}>
+            <Box sx={{ width: 260, height: 260, display: "grid", placeItems: "center" }}>
               <Typography color="text.secondary">Generating…</Typography>
             </Box>
           )}
