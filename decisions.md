@@ -516,9 +516,10 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
 ## [EV-024] Executed P0.1 — purged leaked secret from git history + full remote reset
 - Date: 2026-07-07
 - Status: accepted (completes the remediation flagged in EV-007; realizes EV-023 Phase 0 P0.1)
-- Context: EV-007 flagged that the v2 recovery key `14BBF450C287-…` (and tracked build artifacts)
-  remained in git history on the already-public repo. EV-023 P0.1 made purging + rotating the #1
-  release blocker. This ADR records the executed remediation.
+- Context: EV-007 flagged that the leaked v2 recovery key (value intentionally not reproduced here;
+  see EV-007) and tracked build artifacts remained in git history on the already-public repo.
+  EV-023 P0.1 made purging + rotating the #1 release blocker. This ADR records the executed
+  remediation.
 - What the leak actually was (assessed, not assumed): the string matches v2's
   `generateRecoveryKey()` format (`src/lib/crypto.ts`, v2) — a real recovery key that wraps the
   vault key and can reset the master password. BUT a recovery key alone cannot decrypt anything:
