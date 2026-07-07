@@ -40,11 +40,12 @@ with automatic updates for fixes/features. Work is phased so the riskiest, most-
 (security) come first, and one-way doors are decided consciously.
 
 ### Phase 0 — Pre-release hardening (BLOCKERS — do before promoting publicly)
-- **P0.1 Purge the leaked recovery key from git history (URGENT).** The repo is *already public*
-  and the `.env` recovery key remains in the initial commit (`cf325b6`). It must be treated as
-  compromised. Use `git filter-repo` to strip `.env` (and any other secrets/build artifacts) from
-  **all** history on every branch, force-push, then **rotate** (reset master password / regenerate
-  the recovery key). One-way door — see EV-007.
+- **P0.1 Purge the leaked recovery key from git history — ✅ DONE (EV-024).** History on all
+  branches was rewritten with `git filter-repo` to strip `.env`, `dist/`, and
+  `tsconfig.app.tsbuildinfo`; verified the key is gone from every blob. The remote was then
+  **deleted and recreated empty** and the clean history re-published (a complete server-side
+  purge). *Remaining:* **rotation** — confirm no live vault still trusts the leaked v2 key (v3
+  uses 24-word BIP39 phrases, so v3 vaults are unaffected). See EV-024/EV-007.
 - **P0.2 Add a LICENSE.** No license today = "all rights reserved," which blocks real public use.
   Decide (MIT for max adoption vs AGPL-3.0 for copyleft on a security tool). *Open decision.*
 - **P0.3 Pick the final app identifier.** `dev.envaulte.app` is a placeholder; the Android/Play

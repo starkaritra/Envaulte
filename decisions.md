@@ -107,7 +107,9 @@ changes the title/status. Prefix: `EV-NNN`.
 - Consequences: ONE-WAY DOOR — the key remains in git history (initial commit + `v1` branch).
   Owner must (a) rewrite history to purge it and (b) rotate by resetting the master password /
   recreating the recovery key. Flagged for owner action.
-- Links: .gitignore, commit "chore(security): untrack leaked .env..."
+  **RESOLVED (a) on 2026-07-07 — see EV-024:** history purged via `git filter-repo` + full remote
+  delete/recreate. (b) rotation still owed.
+- Links: .gitignore, commit "chore(security): untrack leaked .env...", EV-024 (executed purge)
 
 ## [EV-008] CSP must allow 'wasm-unsafe-eval' for Argon2id
 - Date: 2026-07-05
@@ -510,3 +512,43 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   are started yet — this ADR only records the plan.
 - Links: ROADMAP.md (phased plan), EV-007 (leaked key), EV-009/018/019 (architecture, sync, desktop),
   EV-002 (per-packet KDF params — enables a lighter mobile Argon2 profile)
+
+## [EV-024] Executed P0.1 — purged leaked secret from git history + full remote reset
+- Date: 2026-07-07
+- Status: accepted (completes the remediation flagged in EV-007; realizes EV-023 Phase 0 P0.1)
+- Context: EV-007 flagged that the v2 recovery key `14BBF450C287-…` (and tracked build artifacts)
+  remained in git history on the already-public repo. EV-023 P0.1 made purging + rotating the #1
+  release blocker. This ADR records the executed remediation.
+- What the leak actually was (assessed, not assumed): the string matches v2's
+  `generateRecoveryKey()` format (`src/lib/crypto.ts`, v2) — a real recovery key that wraps the
+  vault key and can reset the master password. BUT a recovery key alone cannot decrypt anything:
+  it needs the encrypted vault data, which lived only in the browser's local IndexedDB and was
+  NEVER committed (not in `dist/`, not synced). Practical exposure = low; still invalidated on
+  principle.
+- Actions taken (local history rewrite):
+  - Full mirror + all-branch bundle backups taken first (one-way-door safety).
+  - `git filter-repo --invert-paths` purged `.env`, `dist/`, and `tsconfig.app.tsbuildinfo` from
+    ALL history on every branch (master, v1, v2, v3).
+  - Verified: the leaked string is gone from every blob; only those target files were removed
+    (diff vs pre-rewrite backup); all branch trees otherwise byte-identical.
+- Options considered (getting the clean history onto the remote):
+  - Force-push the rewritten history — pro: keeps stars/issues/history; con: GitHub Desktop has
+    NO force-push button (2024+), CLI needs `starkaritra` creds that live only in Desktop, and
+    force-push still leaves old commits reachable by SHA until GitHub Support purges them.
+  - Delete the remote repo + recreate empty + normal push — pro: a COMPLETE server-side purge
+    (nothing reachable by SHA), and a normal push works from Desktop with no force-push button and
+    no extra sign-in; con: loses stars/issues/watchers (≈none on a personal pre-release repo),
+    detaches any forks, resets repo metadata.
+  - Add a new commit that deletes the file — REJECTED: does not remove the secret from history.
+- Decision: delete `starkaritra/Envaulte` on GitHub, recreate it empty, and publish the clean
+  local history from GitHub Desktop (normal push, no divergence). Chosen because it fully purges
+  the secret server-side AND fits the only working auth path (Desktop's saved login).
+- Rationale: treats the exposed secret as compromised, removes it as completely as GitHub allows,
+  and does so via a path that actually works given the credential constraints.
+- Consequences:
+  - Remote history is reset; anyone who cloned must re-clone. Old commit SHAs are dead.
+  - Rotation still owed: confirm no live vault trusts the leaked v2 key (v3 uses 24-word BIP39
+    phrases — a different scheme, so v3 vaults are unaffected). Tracked as follow-up.
+  - Backups retained off-repo: session mirror `Envaulte-backup-pre-p01.git` +
+    `Envaulte-clean-all-branches.bundle`.
+- Links: EV-007, EV-023 (P0.1), src/lib/crypto.ts (v2 generateRecoveryKey), ROADMAP.md
