@@ -73,6 +73,19 @@ export class Core {
     return new Core(Vault.fromLocal(masterPassword, localWrappedJson));
   }
 
+  /** New-device pairing: reconstruct the account from a QR pairing bundle
+   *  (JSON) and the short PIN shown on the source device. The recovery phrase is
+   *  never transmitted — the bundle only carries the account keys, PIN-encrypted. */
+  static fromPairing(bundleJson: string, pin: string): Core {
+    return new Core(Vault.fromPairing(bundleJson, pin));
+  }
+
+  /** Source-device pairing: produce a pairing bundle (JSON) carrying the account
+   *  keys encrypted under `pin`, to be rendered as a QR code for a new device. */
+  makePairingBundle(pin: string): string {
+    return this.vault.makePairingBundle(pin);
+  }
+
   /** Produce a JSON `LocalWrapped` to persist for future daily unlocks. */
   wrapLocal(masterPassword: string): string {
     return this.vault.wrapLocal(masterPassword);

@@ -3,10 +3,16 @@ name = "envaulte-core-wasm"
 version = "0.3.0"
 edition = "2021"
 description = "WebAssembly bindings for envaulte-core (browser/PWA build)."
-license = "MIT"
+license = "Apache-2.0"
 
 [lib]
 crate-type = ["cdylib"]
+
+# wasm-opt (binaryen) in this toolchain fails to validate the module's newer
+# wasm features; skip it. wasm-pack still emits a working, bindgen-optimized
+# module — we only forgo the extra size pass.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
 
 [dependencies]
 envaulte-core = { path = "../core" }

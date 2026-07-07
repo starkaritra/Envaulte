@@ -11,8 +11,9 @@ use base64::Engine;
 use wasm_bindgen::prelude::*;
 
 use envaulte_core::keys::{
-    generate_recovery_phrase, new_profile_dek, root_keys_from_phrase, unwrap_dek,
-    unwrap_roots_local, wrap_dek, wrap_roots_local, LocalWrapped, RootKeys, WrappedDek,
+    generate_recovery_phrase, make_pairing_bundle, new_profile_dek, open_pairing_bundle,
+    root_keys_from_phrase, unwrap_dek, unwrap_roots_local, wrap_dek, wrap_roots_local, LocalWrapped,
+    RootKeys, WrappedDek,
 };
 use envaulte_core::model::{Group, Item};
 use envaulte_core::store::ProfileStore;
@@ -70,6 +71,28 @@ impl Vault {
             roots: unwrap_roots_local(master_password, &wrapped).map_err(err)?,
             profiles: HashMap::new(),
         })
+    }
+
+    /// Device pairing (new device): reconstruct the vault from a QR pairing
+    /// bundle (JSON `LocalWrapped`) and the short PIN shown on the source device.
+    /// The recovery phrase is never transmitted; the bundle only carries the
+    /// account keys, encrypted under the PIN.
+    #[wasm_bindgen(js_name = fromPairing)]
+    pub fn from_pairing(bundle_json: &str, pin: &str) -> Result<Vault, JsError> {
+        let bundle: LocalWrapped = serde_json::from_str(bundle_json).map_err(err)?;
+        Ok(Vault {
+            roots: open_pairing_bundle(&bundle, pin).map_err(err)?,
+            profiles: HashMap::new(),
+        })
+    }
+
+    /// Device pairing (source device): produce a pairing bundle (JSON
+    /// `LocalWrapped`) that carries the account keys encrypted under `pin`, to be
+    /// rendered as a QR code. A photographed QR alone is useless without the PIN.
+    #[wasm_bindgen(js_name = makePairingBundle)]
+    pub fn make_pairing_bundle_js(&self, pin: &str) -> Result<String, JsError> {
+        let bundle = make_pairing_bundle(&self.roots, pin).map_err(err)?;
+        serde_json::to_string(&bundle).map_err(err)
     }
 
     /// Produce a locally-wrapped copy of the root keys under `master_password`,

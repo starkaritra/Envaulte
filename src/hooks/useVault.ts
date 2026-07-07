@@ -157,8 +157,44 @@ export function useVault() {
     [openAllProfiles]
   );
 
-  const lock = useCallback(() => {
-    setCore(null);
+  /** Source device: generate a QR pairing bundle carrying the account keys,
+   *  encrypted under a short PIN. Requires an unlocked vault. */
+  const makePairingBundle = useCallback(
+    (pin: string): string | null => {
+      if (!core) {
+        setError("Unlock the vault before pairing a device.");
+        return null;
+      }
+      return core.makePairingBundle(pin);
+    },
+    [core]
+  );
+
+  /** New device: join the account from a scanned pairing bundle + PIN, then set
+   *  a local master password. Data arrives on the next sync (relay). */
+  const pairDevice = useCallback(
+    async (bundleJson: string, pin: string, newMasterPassword: string) => {
+      setError("");
+      let activeCore: Core;
+      try {
+        activeCore = Core.fromPairing(bundleJson, pin);
+      } catch {
+        setError("Invalid pairing code or PIN.");
+        return;
+      }
+      await saveLocalWrapped(activeCore.wrapLocal(newMasterPassword));
+      await saveConfig({
+        version: 3,
+        accountPublicKey: activeCore.accountPublicKeyHex(),
+        createdAt: new Date().toISOString(),
+      });
+      setError("Device paired. Unlock with your new password, then Sync to pull your data.");
+      setStatus("locked");
+    },
+    []
+  );
+
+  const lock = useCallback(() => {    setCore(null);
     setSnapshot(null);
     setActiveProfileId("");
     setProfiles([]);
@@ -362,6 +398,8 @@ export function useVault() {
     createVault,
     unlock,
     recover,
+    makePairingBundle,
+    pairDevice,
     lock,
     switchProfile,
     addProfile,

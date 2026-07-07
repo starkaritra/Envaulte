@@ -17,6 +17,7 @@
     "smoke:core": "node scripts/smoke-wasm.cjs",
     "smoke:core:web": "node scripts/smoke-core-web.mjs",
     "smoke:v3": "node scripts/smoke-v3.mjs",
+    "smoke:pairing": "node scripts/smoke-pairing.cjs",
     "sync:dev": "wrangler dev --config server/wrangler.toml --ip 127.0.0.1 --port 8787",
     "smoke:sync": "node scripts/smoke-sync.cjs",
     "smoke:sync:web": "node scripts/smoke-sync-web.mjs",

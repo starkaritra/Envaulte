@@ -678,3 +678,37 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   (gitignored) and reproducible via the recipe in ROADMAP. Still to do: persistent-storage request,
   release keystore/signing, in-app APK update check, CI Android job, and the mobile UX pass.
 - Links: ROADMAP.md (Phase 1 + build recipe), src-tauri/capabilities/*, EV-023, EV-028 (updater)
+
+## [EV-030] Cross-device sync model: QR pairing (keys) + deployed zero-knowledge relay (data)
+- Date: 2026-07-07
+- Status: accepted (activates EV-023 Phase 2 sync; resolves the "sync in v1?" open decision toward deploy)
+- Context: A profile created on one device must appear on another. Needed to pick how a second
+  device (a) joins the account and (b) receives the encrypted data.
+- Current state (before this ADR):
+  - Relay sync is BUILT + wired (`SyncClient`, `useVault.syncNow`, Cloudflare Worker): devices
+    sharing an account push/pull encrypted CRDT blobs; server sees only ciphertext. But the relay
+    is local-dev only (placeholder D1 id), not deployed.
+  - The ONLY wired way for device 2 to join the account is the recover flow = typing all 24 words
+    (clunky; needlessly exposes the cold-backup phrase).
+  - QR pairing EXISTS in the Rust core (`make_pairing_bundle`/`open_pairing_bundle` in keys.rs:
+    {RMK, account_seed} AEAD-encrypted under a short PIN; the recovery phrase is NEVER included) but
+    is NOT exposed to WASM or the UI.
+- Key nuance: QR pairing transfers KEYS/identity, not the vault DATA. After pairing, the encrypted
+  data still needs a transport between devices.
+- Options considered (data transport):
+  - Deploy the Cloudflare relay — pro: true "scan once, stays in sync" ongoing sync, still
+    zero-knowledge; con: must deploy a Worker + D1 (needs a Cloudflare account; free tier), ops.
+  - Serverless one-time transfer (bundle a data snapshot in the QR/file/LAN) — pro: no server;
+    con: one-time copy only, no live sync, bigger payload.
+- Decision: **QR pairing for onboarding + deploy the Cloudflare zero-knowledge relay for ongoing
+  data sync.** Wire `make_pairing_bundle`/`open_pairing_bundle` into WASM + UI (device 1 shows a
+  PIN-encrypted QR; device 2 scans + enters the PIN → gets the account keys without typing 24 words),
+  then the relay flows the encrypted data automatically.
+- Rationale: best UX ("scan and it stays in sync"), keeps the cold-backup phrase offline for routine
+  device-adding, and reuses the already-built zero-knowledge relay.
+- Consequences / work items: (1) expose pairing in WASM + core.ts + useVault; (2) QR generate/scan
+  UI + Android camera permission + offline QR libs; (3) deploy the Worker (`wrangler d1 create` →
+  real database_id → deploy) and set the public relay URL as the app default; (4) harden the relay
+  for production (rate limiting, retention). Server remains zero-knowledge (ciphertext only).
+- Links: core/src/keys.rs (pairing), core-wasm/src/lib.rs, src/lib/sync.ts, src/hooks/useVault.ts,
+  server/ (Worker + wrangler.toml), EV-009/EV-018 (sync architecture), ROADMAP Phase 2
