@@ -712,3 +712,33 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   for production (rate limiting, retention). Server remains zero-knowledge (ciphertext only).
 - Links: core/src/keys.rs (pairing), core-wasm/src/lib.rs, src/lib/sync.ts, src/hooks/useVault.ts,
   server/ (Worker + wrangler.toml), EV-009/EV-018 (sync architecture), ROADMAP Phase 2
+
+## [EV-031] Sharing boundary is the ACCOUNT, not the profile (sync model clarification)
+- Date: 2026-07-08
+- Status: accepted (documents current behavior; not a code change)
+- Context: A natural question — "profile 1 syncs devices A+B, profile 2 syncs devices A+C; what
+  happens?" — revealed that the sharing model isn't per-profile. Recording it so the boundary is
+  explicit and future sharing features are designed against reality.
+- How sync actually works (from the code):
+  - A **device is linked to exactly one account** — the identity derived from the 24-word recovery
+    phrase (Ed25519 account key + Root Master Key). Pairing shares the whole account's keys, and
+    `pairDevice` calls `destroyAll()` first, so a device holds ONE account at a time
+    (`src/hooks/useVault.ts`, one `config` + one `local` wrapped-roots row).
+  - **Profiles live inside an account** — each profile is a CRDT doc whose DEK is wrapped by the
+    account's single RMK. They are organizational containers, not separate identities.
+  - **Sync copies EVERY profile of the account to EVERY device on it.** The server stores data
+    keyed by the account public key (`profiles`/`changes` tables PRIMARY KEY on `pubkey`), and
+    `syncNow` auto-**adopts** any profile found under the account that a device lacks
+    (the "adopt profiles created on other devices" loop).
+- Consequence for the A/B/C scenario: if A, B, C all pair to the same account, then B and C each
+  pull BOTH profile 1 and profile 2. You CANNOT scope profile 2 to only A+C while keeping it off B —
+  profiles have no per-device list; the account does, all-or-nothing. And a single device cannot
+  hold two different accounts at once (pairing wipes the previous).
+- What selective per-profile / per-device sharing WOULD require (not built): per-profile identities
+  or keys plus a server-side ACL (share grants), instead of one account key wrapping every profile.
+  Tracked as the long-term "Family/team vault sharing with explicit permission boundaries" (ROADMAP).
+- Rationale for the current design: one account = one recovery phrase = one key hierarchy is the
+  simplest zero-knowledge model and keeps the cold backup singular; multi-device is pairing, and all
+  profiles ride along. Selective sharing is a deliberate future feature, not an accident.
+- Links: src/hooks/useVault.ts (openAllProfiles, pairDevice, syncNow), core/src/keys.rs (RMK wraps
+  all DEKs), server/src/index.ts (pubkey-keyed tables), ROADMAP.md (long-term sharing), EV-030

@@ -131,13 +131,22 @@ The mobile entry point is already wired (`#[cfg_attr(mobile, tauri::mobile_entry
 ## Open decisions to resolve when we pick this up
 1. ~~**License**~~ — ✅ RESOLVED: Apache-2.0 (EV-025).
 2. ~~**Final app identifier**~~ — ✅ RESOLVED: `io.github.starkaritra.envaulte` (EV-026).
-3. **Sync in v1?** local-only vs deploy Cloudflare Worker.
+3. ~~**Sync in v1?**~~ — ✅ RESOLVED: deploy the Cloudflare zero-knowledge relay (EV-030). Live at
+   the URL in `.env.local` (`VITE_SYNC_URL`); QR pairing joins a device to the account.
 4. **Distribution channels** (Play + GitHub Releases? add PWA?).
 5. **Update mechanism per platform** (Tauri updater / Play / in-app).
 6. **Argon2id params on mobile** (keep 64 MiB or a lighter mobile profile).
 
+## Sync & sharing model (how it works today — see EV-030/EV-031)
+- The **account** (one 24-word recovery phrase → one key hierarchy) is the sharing unit, **not the
+  profile**. A device holds exactly one account; **pairing** (QR + PIN) links a new device to it.
+- **All profiles of an account sync to all its devices** (the relay stores ciphertext keyed by the
+  account public key; sync auto-adopts profiles). There is **no per-profile/per-device scoping** —
+  that would be the long-term "Family/team sharing" feature below.
+
 ## Long term
 - WebAuthn / passkey-assisted unlock
-- Family/team vault sharing with explicit permission boundaries
+- Family/team vault sharing with explicit permission boundaries (per-profile keys + server ACL;
+  the missing capability behind the EV-031 all-or-nothing note)
 - TOTP/2FA generation, per-item history, richer search/tags
 - Offline breach check (k-anonymity against a local dataset)
