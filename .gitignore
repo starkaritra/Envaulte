@@ -16,8 +16,13 @@ core-wasm/pkg-node
 .wrangler
 server/.wrangler
 
-# Tauri generated files
-src-tauri/gen
+# Tauri generated files. We deliberately TRACK gen/android: it is the native
+# Android project (like android/ in Capacitor/React Native) and holds the
+# AndroidManifest.xml with our CAMERA permission (EV-030 pairing scanner). Its
+# own gen/android/.gitignore excludes machine-specific + build artifacts
+# (local.properties, key.properties, build/, .gradle/, /.tauri, tauri.settings.gradle).
+src-tauri/gen/*
+!src-tauri/gen/android
 
 # TypeScript incremental build cache
 *.tsbuildinfo
