@@ -742,3 +742,26 @@ that asserts the recovery dialog appears and no CSP/WASM console violations occu
   profiles ride along. Selective sharing is a deliberate future feature, not an accident.
 - Links: src/hooks/useVault.ts (openAllProfiles, pairDevice, syncNow), core/src/keys.rs (RMK wraps
   all DEKs), server/src/index.ts (pubkey-keyed tables), ROADMAP.md (long-term sharing), EV-030
+
+## [EV-032] Shipped v0.3.1 — first production release (realizes EV-023/EV-028)
+- Date: 2026-07-08
+- Status: accepted
+- Context: First public-product release across desktop + Android with rolling updates, via the $0
+  GitHub Releases route (EV-028). Executed the full pipeline end-to-end.
+- What shipped: `v0.3.1` on GitHub Releases, built + signed entirely by CI
+  (`.github/workflows/release.yml`): Windows/macOS/Linux installers + `latest.json` (desktop
+  auto-update via tauri-plugin-updater), and a signed Android APK (in-app update check for sideload).
+- Setup done for it: 7 GitHub Actions secrets — `TAURI_SIGNING_PRIVATE_KEY`(+`_PASSWORD`),
+  `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`,
+  `VITE_SYNC_URL`. Android release keystore + updater minisign key generated and kept OUT of the repo
+  (session files / secrets only) — must be backed up offline (one-way door for future updates).
+- Issue hit + fix: the first tag (`v0.3.0`) failed the Linux/macOS legs because
+  `rust-toolchain.toml` pinned `channel = "stable-x86_64-pc-windows-msvc"` (a Windows-only tuple that
+  wasm-pack's `cargo metadata` rejects cross-platform). Changed to plain `stable`; re-cut as `v0.3.1`
+  (Windows had already built on v0.3.0; the bump rebuilt all platforms + Android cleanly).
+- Consequences / follow-ups: repo is still PRIVATE, so GitHub private vulnerability reporting is
+  deferred until it goes public (the feature is free only on public repos). Optional next: make sync
+  automatic; delete the empty `v0.3.0` release; PWA channel; Google Play. Signing keys must be
+  safeguarded offline.
+- Links: .github/workflows/release.yml, rust-toolchain.toml, EV-023 (productize), EV-028 (distribution),
+  EV-026 (identifier), EV-025 (license)
