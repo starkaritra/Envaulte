@@ -93,10 +93,11 @@ export async function destroyAll(): Promise<void> {
 
 // --- Sync settings + cursors ---
 
-// Default zero-knowledge sync relay (EV-030). Used when the user hasn't set a
-// custom URL, so pairing + sync works out of the box. The server only ever
-// stores ciphertext (see server/worker.js).
-export const DEFAULT_SYNC_URL = "https://envaulte-sync.aritra-d.workers.dev";
+// Default zero-knowledge sync relay (EV-030). Injected at build time from
+// `VITE_SYNC_URL` (set in a gitignored `.env.local`) so the deployer's personal
+// relay URL is not hard-coded in the public repo. Empty => the user must enter a
+// URL in the Sync dialog. The server only ever stores ciphertext (server/worker.js).
+export const DEFAULT_SYNC_URL = import.meta.env.VITE_SYNC_URL ?? "";
 
 export async function getSyncUrl(): Promise<string> {
   return (await vdb.settings.get("syncUrl"))?.value ?? DEFAULT_SYNC_URL;

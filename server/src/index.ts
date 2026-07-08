@@ -18,6 +18,13 @@ export default {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders() });
     }
+    // Cheap per-IP rate limit to protect the free tier from abuse. The relay
+    // only holds ciphertext, so this is a denial-of-service guard, not access
+    // control (that's the Ed25519 challenge). ~120 requests/min/IP.
+    const rl = await rateLimit(request, env);
+    if (!rl.ok) {
+      return json({ error: "rate limited" }, 429, { "retry-after": String(rl.retryAfter) });
+    }
     await ensureSchema(env);
     try {
       return await route(request, env);
@@ -26,6 +33,42 @@ export default {
     }
   },
 };
+
+const RL_WINDOW_MS = 60 * 1000; // 1 minute
+const RL_MAX = 120; // requests per window per IP
+
+// Fixed-window counter keyed by client IP, stored in D1. Best-effort: if the
+// table write races, we fail open rather than block legitimate traffic.
+async function rateLimit(
+  request: Request,
+  env: Env
+): Promise<{ ok: true } | { ok: false; retryAfter: number }> {
+  const ip =
+    request.headers.get("CF-Connecting-IP") ||
+    request.headers.get("X-Forwarded-For") ||
+    "unknown";
+  const now = Date.now();
+  const windowStart = now - (now % RL_WINDOW_MS);
+  const key = `${ip}:${windowStart}`;
+  try {
+    await env.DB.prepare(
+      "INSERT INTO ratelimit (k, count, window_start) VALUES (?1, 1, ?2) " +
+        "ON CONFLICT(k) DO UPDATE SET count = count + 1"
+    )
+      .bind(key, windowStart)
+      .run();
+    const row = await env.DB.prepare("SELECT count FROM ratelimit WHERE k = ?1")
+      .bind(key)
+      .first<{ count: number }>();
+    const count = row?.count ?? 1;
+    if (count > RL_MAX) {
+      return { ok: false, retryAfter: Math.ceil((windowStart + RL_WINDOW_MS - now) / 1000) };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: true }; // fail open
+  }
+}
 
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -209,16 +252,19 @@ async function ensureSchema(env: Env): Promise<void> {
     env.DB.prepare(
       "CREATE INDEX IF NOT EXISTS idx_changes_pull ON changes (pubkey, profile_id, seq)"
     ),
+    env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS ratelimit (k TEXT PRIMARY KEY, count INTEGER NOT NULL, window_start INTEGER NOT NULL)"
+    ),
   ]);
   schemaReady = true;
 }
 
 // --- Helpers ---------------------------------------------------------------
 
-function json(body: unknown, status = 200): Response {
+function json(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json", ...corsHeaders() },
+    headers: { "content-type": "application/json", ...corsHeaders(), ...extraHeaders },
   });
 }
 
